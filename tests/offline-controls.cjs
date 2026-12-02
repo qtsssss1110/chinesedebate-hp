@@ -23,7 +23,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  assert.equal(await run("document.querySelectorAll('#menu button').length"),8);
  assert.equal(await run("document.querySelector('[data-item=restart]').disabled"),false);
  await run("document.querySelector('[data-item=restart]').click()");
- assert.equal(await run("document.querySelector('[data-action=start]').textContent"),'开始');
+ assert.equal(await run("document.querySelector('[data-action=start]').textContent"),'开始发言');
  await new Promise(r=>setTimeout(r,1100));
  assert.equal(await run("document.querySelector('#clock-pro').textContent"),'06:00');
  await run("document.querySelector('#more').click();document.querySelector('[data-item=undo]').click()");

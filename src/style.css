@@ -154,3 +154,17 @@ button,.detail-trigger,.previous-judge,.vote-row .judge-heading{transition:backg
 .expand-text:hover{background:#f3f3f5}
 @media(min-width:900px){.topic{margin-bottom:16px}.round{margin-top:18px;padding-top:12px}.voting{margin-top:12px;gap:10px 14px}.controls{padding-top:12px;min-height:50px}.previous-votes{margin-top:14px}.timer-track{margin:5px auto 7px}.round-heading{margin-bottom:12px}}
 @media(max-width:650px){.time-detail .clock{font-size:clamp(22px,7.5vw,38px)}.hp>small{margin-top:22px}}
+
+/* Persistent affordances for required choices; quiet links for optional detail. */
+.vote-row [data-vote]{height:36px;font-size:14px;background:#e9e9ed;color:#55555d;border:3px solid #e9e9ed}
+.vote-row [data-vote=pro]{border-right-width:1px;border-radius:9px 0 0 9px}
+.vote-row [data-vote=con]{border-left-width:1px;border-radius:0 9px 9px 0}
+.vote-row [data-vote].selected{background:#fff;color:#303036;box-shadow:inset 0 0 0 1px #00000005,0 1px 2px #00000008}
+.vote-row [data-vote]:hover:not(:disabled){background:#f8f8fa}
+.voting h3{font-size:14px;color:#55555d}.voting .vote-count{order:-1}.voting h3{order:-2}
+.voting-enter{animation:vote-reveal .3s ease-out}@keyframes vote-reveal{from{opacity:0}to{opacity:1}}
+.choice-title{font-size:13px;color:#66666d;margin:0 0 2px}.choices strong{font-weight:550}.choices button span{color:#77777e}
+[data-action=finish]{background:#e7e7eb;color:#3e3e45}
+.detail-caption{font-size:12px!important;color:#66666d}
+.download-options button{min-width:190px;text-align:left}.download-options small{display:block;font-size:12px;color:#66666d;margin-top:6px}
+@media(prefers-reduced-motion:reduce){.voting-enter{animation:none}}

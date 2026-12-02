@@ -31,7 +31,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  // Submitting replacement settings is the only step that replaces unfinished data.
  await click('#more');await click('[data-item=new]');await click('#new-choice');await click('#confirm-new');await run("document.querySelector('[name=topic]').value='新比赛';document.querySelector('[name=pro]').value='甲';document.querySelector('[name=con]').value='乙';document.querySelectorAll('.judge-name').forEach((e,i)=>e.value='评委'+i);document.querySelector('#setup-form').requestSubmit()");assert.equal(await run("JSON.parse(localStorage.getItem('hp-debate-v1')).match.config.topic"),'新比赛');
  // A finished match offers direct downloads; downloads neither delete nor reopen it.
- await finish();await capture();await click('.finish-summary [data-export=csv]');await click('.finish-summary [data-export=json]');
+ await finish();await capture();await click('[data-download-records]');await click('[data-export=csv]');await click('[data-export=json]');await click('[data-close]');
  for(const [i,extension] of [[0,'csv'],[1,'json']])assert.equal(await run(`(async()=>Debate.derive(DebateRecords.parse(await downloads[${i}].text(),'x.${extension}')).winner)()`),'pro');
  assert.ok(await run("!!localStorage.getItem('hp-debate-v1')"));assert.equal(await run("document.querySelector('.backup-status').textContent"),'刷新或关闭后清除，请先下载。');await screenshot('lifecycle-finished');
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});assert.equal(await run('document.documentElement.scrollWidth<=innerWidth'),true);await screenshot('lifecycle-finished-mobile');
