@@ -10,7 +10,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const D=require('../src/engine.js');const match=D.create({topic:'人性本善/人性本恶',pro:'正芳',con:'范芳',judges:['张一','李二','王三'],hp:600,statement:360,question:300});
  await run(`localStorage.setItem('hp-debate-v1',${JSON.stringify(JSON.stringify({match,history:[]}))});location.reload()`);await new Promise(r=>setTimeout(r,400));await run("document.querySelector('#resume').click();document.querySelector('[data-mode=statement]').click()");
  assert.equal(await run("getComputedStyle(document.documentElement).getPropertyValue('--blue').trim()"),'#0071e3','离线样式必须保留主操作颜色');
- assert.equal(await run("getComputedStyle(document.querySelector('[data-action=start]')).backgroundColor"),'rgb(0, 113, 227)','开始按钮必须具有可见的蓝色背景');
+ assert.equal(await run("getComputedStyle(document.querySelector('[data-action=start]')).backgroundColor"),'rgb(68, 68, 75)','开始按钮必须具有可见的蓝色背景');
  assert.equal(await run("getComputedStyle(document.querySelector('.fill')).backgroundColor"),'rgb(36, 151, 91)','HP 血条必须显示绿色');
  const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('test-results/offline-ready.png',Buffer.from(shot.data,'base64'));
  assert.ok(await run("!!document.querySelector('[data-action=start]')"),'选择方式后必须存在开始按钮');

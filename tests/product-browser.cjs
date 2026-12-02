@@ -23,7 +23,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await click('[data-mode=question]');await click('[data-action=start]');await click('[data-action=finish]');assert.match(await status(),/等待评委投票/);
  for(let i=0;i<3;i++)await click(`[data-vote=pro][data-index="${i}"]`);
  assert.match(await status(),/投票已齐/);
- await click('[data-settle]');assert.match(await status(),/正在结算/);await wait(1750);assert.match(await status(),/等待下一回合/);
+ await click('[data-settle]');assert.match(await status(),/正在结算/);await wait(2100);assert.match(await status(),/等待下一回合/);
  await click('#more');assert.match(await run("document.querySelector('[data-item=undo]').textContent"),/确认投票/);await click('#more');
  // Preview is read-only, including history; closing it discards the draft.
  const original=await run("localStorage.getItem('hp-debate-v1')");

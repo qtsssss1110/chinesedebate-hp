@@ -127,9 +127,9 @@
     form.addEventListener('input',update);form.addEventListener('change',update);update();
   }
   function closeMenu(){menu.hidden=true;$('#more').setAttribute('aria-expanded','false');}
-  function openDialog(title,content){
+  function openDialog(title,content,pauseTimer=true){
     closeMenu();
-    if(screen==='match'&&match&&D.active(match)?.status==='running')commit({type:'pause'});
+    if(pauseTimer&&screen==='match'&&match&&D.active(match)?.status==='running')commit({type:'pause'});
     const paused=screen==='match'&&match&&!D.derive(match).winner&&D.active(match)?.status==='paused';
     dialog.innerHTML=`<div class="dialog-header"><div class="dialog-head"><h2 id="dialog-title">${title}</h2><button data-close aria-label="关闭">×</button></div>${paused?'<p class="dialog-status" id="dialog-status"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3v10M11 3v10"/></svg>弹窗打开期间，计时保持暂停</p>':''}</div><div class="dialog-body">${content}</div>`;
     if(paused)dialog.setAttribute('aria-describedby','dialog-status');else dialog.removeAttribute('aria-describedby');
@@ -183,20 +183,111 @@
     $('#fresh').onclick=newMatch;
   }
   function speechHTML(s,r){if(s.status==='waiting')return '';if(s.status==='choosing')return `<div class="choices"><button data-mode="statement">申论 · ${match.config.statement/60}分钟</button><button data-mode="question">质询 · ${match.config.question/60}分钟</button></div>`;return `<div class="mode">${modes[s.mode]}</div><div class="clock ${s.status==='done'?'done':''}" id="clock-${s.side}">${time(D.remaining(s,Date.now()))}</div><div class="hint">${s.status==='done'?'剩余时间':s.side===r.first?'先手':'后手 · 结束后投票'}</div>${s.status==='ready'?'<button class="quiet" data-rechoose>重新选择</button>':''}`;}
+
+  const archiveIcon='<svg class="archive-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M2.5 5.5h6l2-2h7v13h-15z"/></svg>';
+  const voteLabel=side=>side==='pro'?'‹ 正方':side==='con'?'反方 ›':'—';
   function previousVotesHTML(derived,current){
-    const previous=derived.records.filter(record=>record.number<current.number&&record.settled&&record.counted&&record.result).pop();
-    if(!previous)return '';
-    return `<section class="previous-votes" aria-label="上轮评委投票"><p>上轮投票 · 第 ${previous.number} 回合</p><div class="previous-judges">${match.config.judges.map((name,index)=>{const side=previous.votes[index];return `<div class="previous-judge"><span class="previous-vote-marker ${side}" aria-label="${labels[side]}">${side==='pro'?'正':'反'}</span><span class="previous-judge-name">${esc(name)}</span></div>`;}).join('')}</div></section>`;
+    const record=derived.records.filter(r=>r.number<=current.number&&r.settled&&r.counted&&r.result).pop();
+    const heading=record?(record.number===current.number?'本轮票型':'上轮票型')+' · 第 '+record.number+' 回合':'暂无已结算投票';
+    return '<section class="previous-votes"><p>'+heading+(record?'　正 '+record.result.pro+' : '+record.result.con+' 反':'')+'</p><div class="previous-judges">'+match.config.judges.map((name,i)=>'<button class="previous-judge" data-history="'+i+'" aria-label="查看'+esc(name)+'的投票历程" '+(anim?'disabled':'')+'><span class="previous-judge-name">'+esc(name)+archiveIcon+'</span><span class="previous-vote-marker">'+voteLabel(record?.votes[i])+'</span></button>').join('')+'</div></section>';
   }
+  function votingHTML(derived,r,v){
+    const previous=derived.records.filter(x=>x.number<r.number&&x.settled&&x.counted).pop();
+    return '<section class="voting"><h3>本轮投票</h3>'+match.config.judges.map((name,i)=>'<div class="vote-row"><button class="judge-heading" data-history="'+i+'" aria-label="查看'+esc(name)+'的投票历程">'+esc(name)+archiveIcon+'</button>'+['pro','con'].map(side=>'<button data-vote="'+side+'" data-index="'+i+'" aria-label="'+esc(name)+'投'+labels[side]+'" aria-pressed="'+(r.votes[i]===side)+'" class="'+(r.votes[i]===side?'selected':'')+'">'+(r.votes[i]===side?'✓ ':'')+voteLabel(side)+'</button>').join('')+'<small class="previous-vote-note">上轮：'+(previous?labels[previous.votes[i]]:'—')+'</small></div>').join('')+'<p class="vote-count">已录入 '+r.votes.filter(Boolean).length+' / '+r.votes.length+'</p>'+(v?'<p class="result">'+v.pro+' : '+v.con+' · '+labels[v.winner]+'领先 · 预计 '+v.damage+' HP 伤害</p>':'')+'</section>';
+  }
+  function visualDetails(side,timer){
+    if(anim)return;
+    const origin=document.activeElement,sp=D.current(match).speeches[side],running=D.active(match)?.status==='running';
+    const body=timer?'<p>时间上限：'+time(sp.limit*1000)+'</p><p>已用：'+time(sp.limit*1000-D.remaining(sp,Date.now()))+' · 剩余：'+time(D.remaining(sp,Date.now()))+'</p>':
+      '<p>初始 HP：'+match.config.hp+'</p>'+D.derive(match).records.filter(r=>r.counted&&r.settled&&r.result).map(r=>'<p>第 '+r.number+' 回合 · 受到 '+(r.result.loser===side?r.result.damage:0)+' HP 伤害 · 剩余 '+r.hp[side]+' HP</p>').join('');
+    openDialog(labels[side]+' · '+(timer?modes[sp.mode]+'用时':'HP 记录'),(running?'<p class="subtle">查看期间，发言计时继续。</p>':'')+body,false);
+    const refresh=timer?setInterval(()=>{if(!dialog.open)return;const ps=dialog.querySelectorAll('.dialog-body p');const target=ps[ps.length-1];if(target)target.textContent='已用：'+time(sp.limit*1000-D.remaining(sp,Date.now()))+' · 剩余：'+time(D.remaining(sp,Date.now()));},100):null;
+    dialog.addEventListener('close',()=>{clearInterval(refresh);if(origin?.isConnected)origin.focus({preventScroll:true});},{once:true});
+  }
+  function enhanceMatch(){
+    const active=D.active(match),r=D.current(match),ended=D.derive(match).winner;
+    for(const side of ['pro','con']){
+      const hp=document.getElementById('hp-'+side),sp=r.speeches[side];let clock=document.getElementById('clock-'+side);
+      const button=document.createElement('button');button.className='detail-trigger';button.setAttribute('aria-label','查看'+labels[side]+' HP记录');button.disabled=!!anim;hp.replaceWith(button);button.append(hp);button.insertAdjacentHTML('beforeend','<span class="detail-caption">HP 记录 ›</span>');button.onclick=()=>visualDetails(side,false);
+      const player=button.closest('.scoreboard>div').querySelector('.player');
+      player.classList.toggle('speaker-active',!ended&&active?.side===side);
+      player.classList.toggle('speaker-paused',active?.status==='paused');
+      if(!clock)continue;
+      if(sp.mode){
+        const native=document.createElement('button');native.className='detail-trigger time-detail';native.disabled=!!anim;native.setAttribute('aria-label','查看'+labels[side]+'发言用时');
+        clock.replaceWith(native);native.append(clock);native.insertAdjacentHTML('beforeend','<span class="detail-caption">用时详情 ›</span>');native.onclick=()=>visualDetails(side,true);
+        const track=document.createElement('div');track.id='track-'+side;track.setAttribute('aria-hidden','true');track.innerHTML='<div></div>';native.after(track);
+      }
+      updateTrack(sp);
+    }
+  }
+  function updateTrack(sp){
+    const track=document.getElementById('track-'+sp.side);if(!track)return;
+    const remaining=D.remaining(sp,Date.now());
+    track.className='timer-track '+(sp.status==='running'?(remaining<=30000?'urgent':'running'):'muted');
+    track.title=sp.status==='running'&&remaining<=30000?'剩余不足30秒':'';track.nextElementSibling?.classList.toggle('time-warning',sp.status==='running'&&remaining<=30000);track.firstElementChild.style.width=Math.max(0,Math.min(100,remaining/(sp.limit*1000)*100))+'%';
+  }
+
+  function judgeHistory(index){
+    if(anim)return;
+    const origin=document.activeElement,rows=D.derive(match).records.filter(r=>r.settled&&r.votes[index]);
+    openDialog(esc(match.config.judges[index])+' · 投票历程',(D.active(match)?.status==='running'?'<p class="subtle">查看期间，发言计时继续。</p>':'')+(rows.map(r=>'<p>第 '+r.number+' 回合 · <span class="vote-history '+r.votes[index]+'">'+labels[r.votes[index]]+'</span>'+(r.counted?'':' · 不计入结果')+'</p>').join('')||'<p>暂无已结算投票。</p>'),false);dialog.addEventListener('close',()=>{if(origin?.isConnected)origin.focus({preventScroll:true});},{once:true});
+  }
+
+  function bindDetails(){
+    app.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>judgeHistory(Number(b.dataset.history)));
+    updateExpanders();
+  }
+  function updateExpanders(){
+    if(screen!=='match'||!match)return;
+    app.querySelectorAll('[data-expand]').forEach(b=>b.remove());
+    const items=[[app.querySelector('.topic'),'辩题',match.config.topic],...['pro','con'].map((side,i)=>[app.querySelectorAll('.player')[i],labels[side],match.config[side]])];
+    items.forEach(([el,title,text],i)=>{if(!el)return;if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1){
+      const b=document.createElement('button');b.className='expand-text';b.dataset.expand=i;b.textContent='展开';b.setAttribute('aria-label','展开'+title);b.disabled=!!anim;b.onclick=()=>openDialog(title,esc(text),false);el.after(b);
+    }});
+  }
+  window.addEventListener('resize',()=>requestAnimationFrame(updateExpanders));
   function render(){if(!match)return;screen='match';const focus=rememberFocus();setTitle(match.config.name||D.DEFAULT_NAME);$('#more').hidden=false;const derived=D.derive(match),r=D.current(match),s=D.active(match),v=D.tally(r),voting=Object.values(r.speeches).every(s=>s.status==='done');const hp=anim?anim.before:derived.hp;
-    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<div class="finish-actions"><button class="primary" data-export="csv">下载 CSV</button><button class="primary" data-export="json">下载 JSON</button><button data-new-match>新比赛</button></div><p class="backup-status">刷新或关闭后清除，请先下载。</p><p class="download-feedback" data-download-feedback role="status"></p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting?`<section class="voting"><h3>评委投票</h3>${match.config.judges.map((name,i)=>`<div class="vote-row"><span>${esc(name)}</span>${['pro','con'].map(side=>`<button data-vote="${side}" data-index="${i}" aria-label="${esc(name)}投${labels[side]}" aria-pressed="${r.votes[i]===side}" class="${r.votes[i]===side?'selected':''}" ${r.settled||derived.winner?'disabled':''}>${labels[side]}</button>`).join('')}</div>`).join('')}${v?`<p class="result">${v.pro} : ${v.con} · <strong>${labels[v.winner]}${r.settled?'获胜':'领先'}</strong> · ${r.settled?'造成':'预计'} ${v.damage} HP 伤害${anim?`<br>${v.damage}秒 = ${v.damage} HP`:''}</p>`:''}</section>`:''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div>${previousVotesHTML(derived,r)}</section>`;
+    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<div class="finish-actions"><button class="primary" data-export="csv">下载 CSV</button><button class="primary" data-export="json">下载 JSON</button><button data-new-match>新比赛</button></div><p class="backup-status">刷新或关闭后清除，请先下载。</p><p class="download-feedback" data-download-feedback role="status"></p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting&&!r.settled&&!derived.winner?votingHTML(derived,r,v):''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div>${voting&&!r.settled&&!derived.winner?'':previousVotesHTML(derived,r)}</section>`;
+    enhanceMatch();bindDetails();
     if(app.querySelector('[data-backup]'))app.querySelector('[data-backup]').onclick=()=>exportDialog();
     app.querySelectorAll('[data-export]').forEach(button=>button.onclick=()=>exportData(button.dataset.export));
     if(app.querySelector('[data-new-match]'))app.querySelector('[data-new-match]').onclick=newMatch;
     app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>commit({type:'choose',mode:b.dataset.mode}));app.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>commit({type:b.dataset.action}));app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>commit({type:'vote',side:b.dataset.vote,index:Number(b.dataset.index)}));const re=app.querySelector('[data-rechoose]');if(re)re.onclick=()=>{openDialog('选择发言方式',`<div class="choices">${['statement','question'].map(mode=>`<button data-change="${mode}">${modes[mode]} · ${match.config[mode]/60}分钟</button>`).join('')}</div>`);dialog.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>{commit({type:'choose',mode:b.dataset.change});dialog.close();});};if(app.querySelector('[data-settle]'))app.querySelector('[data-settle]').onclick=settle;
     restoreFocus(focus);
   }
-  function settle(){if(anim||D.current(match).settled)return;const restoreAfterAnimation=app.contains(document.activeElement),before=D.derive(match).hp;if(!commit({type:'settle'}))return;if(!D.current(match).settled)return;const after=D.derive(match).hp,v=D.tally(D.current(match));if(!v.damage||matchMedia('(prefers-reduced-motion: reduce)').matches)return;anim={before,after,start:performance.now()};render();const bar=$(`#bar-${v.loser}`),parent=bar.parentElement;bar.style.width=`${after[v.loser]/match.config.hp*100}%`;parent.insertAdjacentHTML('beforeend',`<div class="damage-piece" style="left:${after[v.loser]/match.config.hp*100}%;width:${(before[v.loser]-after[v.loser])/match.config.hp*100}%"></div><span class="damage-number">−${v.damage}</span>`);const frame=now=>{if(!anim)return;const p=Math.min(1,(now-anim.start)/1600);const shown=Math.round(before[v.loser]+(after[v.loser]-before[v.loser])*(1-(1-p)**3));$(`#hp-${v.loser}`).textContent=shown;bar.style.background=healthColor(shown/match.config.hp);if(p<1)requestAnimationFrame(frame);else{anim=null;render();if(restoreAfterAnimation&&document.activeElement===document.body)restoreFocus({});}};requestAnimationFrame(frame);}
+
+
+  function settle(){
+    if(anim||D.current(match).settled)return;
+    const before=D.derive(match).hp;
+    if(!commit({type:'settle'}))return;
+    const after=D.derive(match).hp,v=D.tally(D.current(match));
+    if(!v.damage)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){document.getElementById('track-'+v.winner)?.classList.add('settlement-source');document.getElementById('bar-'+v.loser)?.classList.add('settlement-source');return;}
+    anim={before,after};render();
+    const source=document.querySelector('#track-'+v.winner+'>div'),bar=document.getElementById('bar-'+v.loser);
+    const from=source.getBoundingClientRect(),to=bar.parentElement.getBoundingClientRect();
+    const target={left:to.left+to.width*after[v.loser]/match.config.hp,top:to.top,width:to.width*(before[v.loser]-after[v.loser])/match.config.hp,height:to.height};
+    const line=document.createElement('div');line.className='transfer-line';document.body.append(line);
+    const color=getComputedStyle(source).backgroundColor;
+    const ghost=document.createElement('div');ghost.className='hp-ghost';ghost.style.width=before[v.loser]/match.config.hp*100+'%';bar.parentElement.append(ghost);
+    source.classList.add('source-glow');
+    let finished=false;const finish=()=>{if(finished)return;finished=true;line.remove();window.removeEventListener('resize',finish);anim=null;render();if(document.activeElement===document.body)restoreFocus({});};
+    window.addEventListener('resize',finish,{once:true});
+    const started=performance.now();
+    const frame=now=>{
+      if(finished)return;
+      const elapsed=(now-started)/1.65,p=Math.max(0,Math.min(1,(elapsed-150)/450)),ease=p*p*(3-2*p);
+      for(const key of ['left','top','width','height'])line.style[key]=(from[key]+(target[key]-from[key])*ease)+'px';
+      line.style.background=p<.25?color:'#c58484';line.style.opacity=elapsed<150?0:elapsed>600?Math.max(0,1-(elapsed-600)/350):1;
+      const progress=Math.max(0,Math.min(1,(elapsed-600)/350)),shrink=progress*progress*(3-2*progress);
+      const shown=Math.round(before[v.loser]+(after[v.loser]-before[v.loser])*shrink);
+      document.getElementById('hp-'+v.loser).textContent=shown;bar.style.width=shown/match.config.hp*100+'%';bar.style.background=healthColor(shown/match.config.hp);
+      ghost.style.opacity=Math.max(0,1-(elapsed-950)/150);
+      if(elapsed<1100)requestAnimationFrame(frame);else finish();
+    };requestAnimationFrame(frame);
+  }
   function undo(){if(!history.length){notice('没有可以撤回的操作。');return;}const label=historyLabels.pop()||'上一步操作';match=D.snapshot(history.pop(),Date.now());persist();closeMenu();render();notice(`已撤回：${label}；计时保持暂停。`);}
   function editRound(index){if(D.active(match)?.status==='running'&&!commit({type:'pause'}))return;const r=match.rounds[index];openDialog(`修改第 ${r.number} 回合`,`<form id="edit-form">${['pro','con'].filter(side=>r.speeches[side].mode).map(side=>{const s=r.speeches[side],sec=Math.floor(D.remaining(s,Date.now())/1000);return `<div class="edit-side"><h3>${labels[side]} · ${esc(match.config[side])}</h3><select name="${side}-mode" aria-label="${labels[side]}发言方式">${Object.keys(modes).map(mode=>`<option value="${mode}" ${s.mode===mode?'selected':''}>${modes[mode]}</option>`).join('')}</select><div class="subtle">剩余时间</div><div class="time-input"><input type="number" min="0" step="1" name="${side}-min" aria-label="${labels[side]}剩余分钟" value="${Math.floor(sec/60)}" required>分<input type="number" min="0" max="59" step="1" name="${side}-sec" aria-label="${labels[side]}剩余秒数" value="${sec%60}" required>秒</div></div>`;}).join('')}${Object.values(r.speeches).every(s=>s.status==='done')?`<h3>评委投票</h3>${match.config.judges.map((name,i)=>`<label class="field">${esc(name)}<select name="vote-${i}" aria-label="${esc(name)}的投票"><option value="">尚未投票</option><option value="pro" ${r.votes[i]==='pro'?'selected':''}>正方</option><option value="con" ${r.votes[i]==='con'?'selected':''}>反方</option></select></label>`).join('')}`:''}<p class="subtle">保存后从初始 HP 重算全部回合。</p><p id="edit-error" class="error" role="alert"></p><button class="primary wide">保存修改</button></form>`);const form=$('#edit-form'),readAction=()=>{const f=new FormData(form),speeches={};for(const side of ['pro','con'])if(f.has(`${side}-mode`)){
       const original=r.speeches[side],mode=f.get(`${side}-mode`),seconds=Number(f.get(`${side}-min`))*60+Number(f.get(`${side}-sec`)),patch={};
@@ -237,7 +328,7 @@
   $('#more').onclick=()=>{if(anim)return;menu.hidden=!menu.hidden;$('#more').setAttribute('aria-expanded',String(!menu.hidden));const items=menuItems();menu.innerHTML=items.map(item=>`${item.separator?'<hr>':''}<button data-item="${item.id}" ${item.disabled?'disabled':''}>${item.label}${item.hint?`<small>${item.hint}</small>`:''}</button>`).join('')+`<a href="${githubURL}" target="_blank" rel="noopener noreferrer">GitHub 源代码 ↗</a>`;menu.querySelector('a').onclick=closeMenu;menu.querySelectorAll('button').forEach(b=>b.onclick=()=>items.find(item=>item.id===b.dataset.item).run());};
   document.addEventListener('click',e=>{if(!e.target.closest('header'))closeMenu();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();return;}if(screen!=='match'||!match||anim||dialog.open||!menu.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;const s=D.active(match);if(!s||D.derive(match).winner)return;if(e.code==='Space'&&['ready','paused','running'].includes(s.status)){e.preventDefault();commit({type:s.status==='running'?'pause':'start'});}if(e.key==='Enter'&&['running','paused'].includes(s.status)){e.preventDefault();commit({type:'finish'});}});
-  setInterval(()=>{if(screen!=='match'||!match||anim)return;const s=D.active(match);if(s?.status==='running'&&!D.derive(match).winner){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);if(value<=0)commit({type:'tick'});}},100);
+  setInterval(()=>{if(screen!=='match'||!match||anim)return;const s=D.active(match);if(s?.status==='running'&&!D.derive(match).winner){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);updateTrack(s);if(value<=0)commit({type:'tick'});}},100);
   // pagehide is best-effort. initialize() also clears completed records after an abrupt close.
   window.addEventListener('pagehide',()=>{
     const previous=match||saved?.match;

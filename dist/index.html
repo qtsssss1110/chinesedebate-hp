@@ -64,6 +64,97 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
 .previous-vote-marker.pro{background:#edf5ff;color:#18568f}
 .previous-vote-marker.con{background:#fff3e9;color:#895025}
 @media(max-width:650px){.previous-judges{gap:10px 16px}}
+
+.timer-track{height:3px;max-width:240px;margin:8px auto 10px;background:#e7e7ea;border-radius:2px;overflow:hidden}.timer-track>div{height:100%;background:#aaaab1;transition:width .1s linear,background .18s}.timer-track.running>div{background:var(--blue)}.timer-track.urgent>div{background:#b47a16}
+.player:after{content:'';display:block;width:28px;height:2px;background:var(--blue);border-radius:2px;margin:7px auto 0;opacity:0;transition:opacity .18s}.player.speaker-active:after{opacity:1}.player.speaker-paused:after{opacity:.35}
+.detail-trigger{border:0;background:transparent;color:inherit;padding:0;border-radius:4px;font:inherit;letter-spacing:inherit;cursor:pointer}.detail-trigger:hover{background:transparent;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}.detail-trigger:disabled{opacity:1;cursor:default;text-decoration:none}.clock.detail-trigger{font-size:52px;line-height:1.15;font-weight:500;letter-spacing:-2px}.hp{position:relative}.hp-loss{position:absolute;right:0;bottom:-2px;font-size:14px;letter-spacing:0;color:#b53232;opacity:0;pointer-events:none}.hp-ghost{position:absolute;left:0;top:0;height:100%;border:1px solid #8888;border-radius:5px;pointer-events:none}.settlement-source{color:var(--blue)!important}
+@media(max-height:850px) and (min-width:650px){.clock.detail-trigger{font-size:48px}}@media(max-width:650px){.clock.detail-trigger{font-size:clamp(22px,7.5vw,38px);letter-spacing:-1px}}@media(prefers-reduced-motion:reduce){.timer-track>div,.player:after{transition:none}}
+
+/* Identity colors are independent of health status. */
+:root{--accent:#37373e;--soft:#f0f0f3;--edge:#b8b8c0;--deep:#242429}
+
+
+button.primary{background:var(--accent)}button.primary:hover{background:var(--deep)}
+.detail-trigger,.previous-judge,.judge-heading{border-radius:10px;box-shadow:0 0 0 1px transparent;transition:background .15s,box-shadow .15s}
+.detail-trigger:hover,.detail-trigger:focus-visible,.previous-judge:hover,.previous-judge:focus-visible,.judge-heading:hover,.judge-heading:focus-visible{background:var(--soft);box-shadow:0 0 0 1px var(--edge);text-decoration:none}
+.detail-trigger{padding:0 8px}.detail-trigger:disabled:hover{background:transparent;box-shadow:none}
+.clock.detail-trigger{display:block;margin:2px auto 8px}
+.player:after{background:var(--accent)}.player{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.timer-track.running>div,.timer-track.urgent>div{background:var(--accent)}.timer-track.muted>div{background:var(--accent);opacity:.35}
+.time-warning:after{content:' · 剩余不足30秒';color:#444}
+.choices button,[data-action=finish]{background:var(--soft);color:var(--accent)}.choices button:hover,[data-action=finish]:hover{background:var(--soft);box-shadow:inset 0 0 0 1px var(--edge)}
+.vote-row button.selected{background:var(--soft);color:var(--accent);border-color:var(--edge)}
+.previous-vote-marker.pro,.previous-vote-marker.con{background:var(--soft);color:var(--accent)}
+.previous-judge{padding:6px 10px;background:transparent}.previous-judge-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.previous-judges{gap:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.judge-heading{padding:5px 8px;background:transparent;grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.judge-heading small{display:block;font-size:11px;color:var(--accent);margin-top:3px}
+.voting{max-width:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 14px}.voting h3,.voting .result{flex-basis:100%;margin:0}
+.vote-row{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0;flex:1 1 130px;max-width:180px;min-width:0}
+.vote-row button{padding:7px 8px}.vote-row .judge-heading{padding:5px 8px}
+.topic{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.transfer-line{position:fixed;z-index:15;pointer-events:none;border-radius:4px;transition:background .2s}
+.source-glow{filter:brightness(1.25);box-shadow:0 0 0 2px var(--soft)}
+.vote-history{color:var(--accent)}.settlement-source{outline:1px solid var(--edge)}
+@media(min-width:900px){header{height:48px}main{padding-top:4px;padding-bottom:16px}.topic{font-size:20px;margin:4px auto 12px}.hp{font-size:76px;margin:0 0 9px}.bar{height:12px}.round{margin-top:18px;padding-top:12px}.round-heading{margin-bottom:10px}.timers,.speech{min-height:104px}.choices{margin:5px auto;gap:6px}.choices button{padding:9px 8px}.controls{padding-top:10px;min-height:48px}.previous-votes{margin-top:12px}.previous-votes p{margin-bottom:4px}.finish-summary{padding:8px 12px;margin-bottom:10px}.match-winner{margin:4px 0;font-size:21px}.finish-actions button{padding:8px 12px}.backup-status{margin:5px auto}.result{font-size:14px}.timer-track{margin:5px auto 6px}}
+
+/* Quiet surfaces: history is one target; editable votes use a segmented choice. */
+
+
+button,.detail-trigger,.previous-judge,.vote-row .judge-heading{transition:background-color .45s cubic-bezier(.22,1,.36,1),box-shadow .45s cubic-bezier(.22,1,.36,1),color .45s ease,border-color .45s ease}
+.detail-trigger:hover,.previous-judge:hover,.vote-row .judge-heading:hover{box-shadow:0 0 0 1px var(--edge)}
+.vote-row .judge-heading{background:transparent;border-color:transparent;padding:8px 5px 10px;border-radius:10px;font-weight:400}
+.vote-row .judge-heading:hover{background:var(--soft)}
+.vote-row .judge-heading small{color:#85858b;font-size:11px;margin-top:5px}
+.vote-row{gap:0;padding:0 8px;max-width:170px;flex-basis:140px}
+.vote-row [data-vote]{border-radius:0;border:0;background:#f0f0f2;color:#73737b;font-size:12px;padding:7px 6px}
+.vote-row [data-vote=pro]{border-radius:7px 0 0 7px}
+.vote-row [data-vote=con]{border-radius:0 7px 7px 0}
+.vote-row [data-vote]:hover:not(:disabled){background:var(--soft);color:var(--accent)}
+.vote-row [data-vote].selected{background:var(--soft);color:var(--accent);box-shadow:inset 0 -2px var(--edge)}
+.vote-row [data-vote]:disabled{background:transparent;box-shadow:none;color:#a0a0a6}
+.vote-row [data-vote].selected:disabled{color:var(--accent);font-weight:500}
+.vote-row [data-vote]:disabled:hover{background:transparent}
+.previous-vote-marker.pro,.previous-vote-marker.con{background:transparent;color:var(--accent);font-size:12px;width:18px}
+.previous-judge{justify-content:center;padding:10px 12px}
+.previous-votes p{color:#8a8a91}.voting h3{color:#77777e;font-size:13px}
+.match-status{background:#f0f0f3;color:#66666d}
+.player:after{transition:opacity .5s ease;background:var(--accent)}
+.timer-track>div{transition:width .12s linear,background-color .5s ease;opacity:.75}
+.timer-track.muted>div{opacity:.28}
+.transfer-line{transition:background-color .65s ease}
+.source-glow{filter:none;box-shadow:0 0 0 1px var(--soft)}
+@media(min-width:900px){.topic{margin-bottom:20px}.round{margin-top:24px;padding-top:16px}.round-heading{margin-bottom:16px}.voting{gap:12px 18px;margin-top:18px}.controls{padding-top:16px;min-height:56px}.previous-votes{margin-top:22px}.timer-track{margin:7px auto 9px}}
+@media(prefers-reduced-motion:reduce){button,.detail-trigger,.previous-judge,.vote-row .judge-heading,.player:after,.timer-track>div,.transfer-line{transition:none}}
+
+/* Match the menu's clean, uniform hover surface. */
+.detail-trigger,.previous-judge,.vote-row .judge-heading{border-radius:9px;box-shadow:none;transition:background-color .3s ease}
+.detail-trigger:hover,.detail-trigger:focus-visible,.previous-judge:hover,.previous-judge:focus-visible,.vote-row .judge-heading:hover,.vote-row .judge-heading:focus-visible{background:#f3f3f5;box-shadow:none;text-decoration:none}
+.detail-trigger:disabled:hover,.previous-judge:disabled:hover,.vote-row .judge-heading:disabled:hover{background:transparent;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.detail-trigger,.previous-judge,.vote-row .judge-heading{transition:none}}
+
+/* Neutral roles: state text, action controls, and discoverable detail links. */
+:root{--accent:#44444b;--soft:#f3f3f5;--edge:#d9d9df;--deep:#303036}
+.match-status,.state-badge{background:transparent;padding:0;border-radius:0;color:#6e6e76}
+.topic,.player{cursor:default}
+.archive-icon{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;vertical-align:-2px;margin-left:7px;flex:none}
+.previous-judge{display:flex;flex-direction:column;gap:7px;padding:9px 8px}
+.previous-judge-name{font-size:13px;color:#77777e;max-width:100%}
+.previous-vote-marker{width:auto;height:auto;font-size:17px;font-weight:500;color:#333339;background:transparent}
+.judge-heading{display:block}.judge-heading .archive-icon{margin-left:6px}
+.previous-vote-note{grid-column:1/-1;font-size:11px;color:#85858b;text-align:center;margin-top:9px}
+.vote-count{flex-basis:100%;margin:2px 0 0;font-size:12px;color:#77777e}
+.vote-row [data-vote].selected{background:#e8e8ed;color:#303036;box-shadow:none}
+.detail-caption{display:block;font-size:11px!important;letter-spacing:0;font-weight:400;line-height:1.5;color:#77777e}
+.hp .detail-caption{margin-top:2px}.hp>small{vertical-align:top;display:inline-block;margin-top:35px}
+.time-detail{display:block;margin:auto}.time-detail .clock{display:block;margin:0;font-size:48px;line-height:1.15;letter-spacing:-2px;font-weight:500}
+.timer-track{background:#e7e7ea}.timer-track>div,.timer-track.running>div,.timer-track.urgent>div{background:#777780}
+.timer-track.muted>div{background:#777780;opacity:.35}
+.player:after{background:#66666e}.vote-history{color:#44444b}
+.expand-text{display:block;margin:2px auto;padding:2px 8px;font-size:12px;background:transparent;color:#66666d}
+.expand-text:hover{background:#f3f3f5}
+@media(min-width:900px){.topic{margin-bottom:16px}.round{margin-top:18px;padding-top:12px}.voting{margin-top:12px;gap:10px 14px}.controls{padding-top:12px;min-height:50px}.previous-votes{margin-top:14px}.timer-track{margin:5px auto 7px}.round-heading{margin-bottom:12px}}
+@media(max-width:650px){.time-detail .clock{font-size:clamp(22px,7.5vw,38px)}.hp>small{margin-top:22px}}
 </style></head><body><header><strong>hp辩论赛制</strong><button id="more" aria-label="更多" aria-expanded="false" hidden>•••</button><nav id="menu" hidden></nav></header><main id="app"></main><dialog id="dialog" aria-labelledby="dialog-title"></dialog><div id="notice" role="status"></div><script>(function (root) {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -465,9 +556,9 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
     form.addEventListener('input',update);form.addEventListener('change',update);update();
   }
   function closeMenu(){menu.hidden=true;$('#more').setAttribute('aria-expanded','false');}
-  function openDialog(title,content){
+  function openDialog(title,content,pauseTimer=true){
     closeMenu();
-    if(screen==='match'&&match&&D.active(match)?.status==='running')commit({type:'pause'});
+    if(pauseTimer&&screen==='match'&&match&&D.active(match)?.status==='running')commit({type:'pause'});
     const paused=screen==='match'&&match&&!D.derive(match).winner&&D.active(match)?.status==='paused';
     dialog.innerHTML=`<div class="dialog-header"><div class="dialog-head"><h2 id="dialog-title">${title}</h2><button data-close aria-label="关闭">×</button></div>${paused?'<p class="dialog-status" id="dialog-status"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3v10M11 3v10"/></svg>弹窗打开期间，计时保持暂停</p>':''}</div><div class="dialog-body">${content}</div>`;
     if(paused)dialog.setAttribute('aria-describedby','dialog-status');else dialog.removeAttribute('aria-describedby');
@@ -521,20 +612,111 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
     $('#fresh').onclick=newMatch;
   }
   function speechHTML(s,r){if(s.status==='waiting')return '';if(s.status==='choosing')return `<div class="choices"><button data-mode="statement">申论 · ${match.config.statement/60}分钟</button><button data-mode="question">质询 · ${match.config.question/60}分钟</button></div>`;return `<div class="mode">${modes[s.mode]}</div><div class="clock ${s.status==='done'?'done':''}" id="clock-${s.side}">${time(D.remaining(s,Date.now()))}</div><div class="hint">${s.status==='done'?'剩余时间':s.side===r.first?'先手':'后手 · 结束后投票'}</div>${s.status==='ready'?'<button class="quiet" data-rechoose>重新选择</button>':''}`;}
+
+  const archiveIcon='<svg class="archive-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M2.5 5.5h6l2-2h7v13h-15z"/></svg>';
+  const voteLabel=side=>side==='pro'?'‹ 正方':side==='con'?'反方 ›':'—';
   function previousVotesHTML(derived,current){
-    const previous=derived.records.filter(record=>record.number<current.number&&record.settled&&record.counted&&record.result).pop();
-    if(!previous)return '';
-    return `<section class="previous-votes" aria-label="上轮评委投票"><p>上轮投票 · 第 ${previous.number} 回合</p><div class="previous-judges">${match.config.judges.map((name,index)=>{const side=previous.votes[index];return `<div class="previous-judge"><span class="previous-vote-marker ${side}" aria-label="${labels[side]}">${side==='pro'?'正':'反'}</span><span class="previous-judge-name">${esc(name)}</span></div>`;}).join('')}</div></section>`;
+    const record=derived.records.filter(r=>r.number<=current.number&&r.settled&&r.counted&&r.result).pop();
+    const heading=record?(record.number===current.number?'本轮票型':'上轮票型')+' · 第 '+record.number+' 回合':'暂无已结算投票';
+    return '<section class="previous-votes"><p>'+heading+(record?'　正 '+record.result.pro+' : '+record.result.con+' 反':'')+'</p><div class="previous-judges">'+match.config.judges.map((name,i)=>'<button class="previous-judge" data-history="'+i+'" aria-label="查看'+esc(name)+'的投票历程" '+(anim?'disabled':'')+'><span class="previous-judge-name">'+esc(name)+archiveIcon+'</span><span class="previous-vote-marker">'+voteLabel(record?.votes[i])+'</span></button>').join('')+'</div></section>';
   }
+  function votingHTML(derived,r,v){
+    const previous=derived.records.filter(x=>x.number<r.number&&x.settled&&x.counted).pop();
+    return '<section class="voting"><h3>本轮投票</h3>'+match.config.judges.map((name,i)=>'<div class="vote-row"><button class="judge-heading" data-history="'+i+'" aria-label="查看'+esc(name)+'的投票历程">'+esc(name)+archiveIcon+'</button>'+['pro','con'].map(side=>'<button data-vote="'+side+'" data-index="'+i+'" aria-label="'+esc(name)+'投'+labels[side]+'" aria-pressed="'+(r.votes[i]===side)+'" class="'+(r.votes[i]===side?'selected':'')+'">'+(r.votes[i]===side?'✓ ':'')+voteLabel(side)+'</button>').join('')+'<small class="previous-vote-note">上轮：'+(previous?labels[previous.votes[i]]:'—')+'</small></div>').join('')+'<p class="vote-count">已录入 '+r.votes.filter(Boolean).length+' / '+r.votes.length+'</p>'+(v?'<p class="result">'+v.pro+' : '+v.con+' · '+labels[v.winner]+'领先 · 预计 '+v.damage+' HP 伤害</p>':'')+'</section>';
+  }
+  function visualDetails(side,timer){
+    if(anim)return;
+    const origin=document.activeElement,sp=D.current(match).speeches[side],running=D.active(match)?.status==='running';
+    const body=timer?'<p>时间上限：'+time(sp.limit*1000)+'</p><p>已用：'+time(sp.limit*1000-D.remaining(sp,Date.now()))+' · 剩余：'+time(D.remaining(sp,Date.now()))+'</p>':
+      '<p>初始 HP：'+match.config.hp+'</p>'+D.derive(match).records.filter(r=>r.counted&&r.settled&&r.result).map(r=>'<p>第 '+r.number+' 回合 · 受到 '+(r.result.loser===side?r.result.damage:0)+' HP 伤害 · 剩余 '+r.hp[side]+' HP</p>').join('');
+    openDialog(labels[side]+' · '+(timer?modes[sp.mode]+'用时':'HP 记录'),(running?'<p class="subtle">查看期间，发言计时继续。</p>':'')+body,false);
+    const refresh=timer?setInterval(()=>{if(!dialog.open)return;const ps=dialog.querySelectorAll('.dialog-body p');const target=ps[ps.length-1];if(target)target.textContent='已用：'+time(sp.limit*1000-D.remaining(sp,Date.now()))+' · 剩余：'+time(D.remaining(sp,Date.now()));},100):null;
+    dialog.addEventListener('close',()=>{clearInterval(refresh);if(origin?.isConnected)origin.focus({preventScroll:true});},{once:true});
+  }
+  function enhanceMatch(){
+    const active=D.active(match),r=D.current(match),ended=D.derive(match).winner;
+    for(const side of ['pro','con']){
+      const hp=document.getElementById('hp-'+side),sp=r.speeches[side];let clock=document.getElementById('clock-'+side);
+      const button=document.createElement('button');button.className='detail-trigger';button.setAttribute('aria-label','查看'+labels[side]+' HP记录');button.disabled=!!anim;hp.replaceWith(button);button.append(hp);button.insertAdjacentHTML('beforeend','<span class="detail-caption">HP 记录 ›</span>');button.onclick=()=>visualDetails(side,false);
+      const player=button.closest('.scoreboard>div').querySelector('.player');
+      player.classList.toggle('speaker-active',!ended&&active?.side===side);
+      player.classList.toggle('speaker-paused',active?.status==='paused');
+      if(!clock)continue;
+      if(sp.mode){
+        const native=document.createElement('button');native.className='detail-trigger time-detail';native.disabled=!!anim;native.setAttribute('aria-label','查看'+labels[side]+'发言用时');
+        clock.replaceWith(native);native.append(clock);native.insertAdjacentHTML('beforeend','<span class="detail-caption">用时详情 ›</span>');native.onclick=()=>visualDetails(side,true);
+        const track=document.createElement('div');track.id='track-'+side;track.setAttribute('aria-hidden','true');track.innerHTML='<div></div>';native.after(track);
+      }
+      updateTrack(sp);
+    }
+  }
+  function updateTrack(sp){
+    const track=document.getElementById('track-'+sp.side);if(!track)return;
+    const remaining=D.remaining(sp,Date.now());
+    track.className='timer-track '+(sp.status==='running'?(remaining<=30000?'urgent':'running'):'muted');
+    track.title=sp.status==='running'&&remaining<=30000?'剩余不足30秒':'';track.nextElementSibling?.classList.toggle('time-warning',sp.status==='running'&&remaining<=30000);track.firstElementChild.style.width=Math.max(0,Math.min(100,remaining/(sp.limit*1000)*100))+'%';
+  }
+
+  function judgeHistory(index){
+    if(anim)return;
+    const origin=document.activeElement,rows=D.derive(match).records.filter(r=>r.settled&&r.votes[index]);
+    openDialog(esc(match.config.judges[index])+' · 投票历程',(D.active(match)?.status==='running'?'<p class="subtle">查看期间，发言计时继续。</p>':'')+(rows.map(r=>'<p>第 '+r.number+' 回合 · <span class="vote-history '+r.votes[index]+'">'+labels[r.votes[index]]+'</span>'+(r.counted?'':' · 不计入结果')+'</p>').join('')||'<p>暂无已结算投票。</p>'),false);dialog.addEventListener('close',()=>{if(origin?.isConnected)origin.focus({preventScroll:true});},{once:true});
+  }
+
+  function bindDetails(){
+    app.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>judgeHistory(Number(b.dataset.history)));
+    updateExpanders();
+  }
+  function updateExpanders(){
+    if(screen!=='match'||!match)return;
+    app.querySelectorAll('[data-expand]').forEach(b=>b.remove());
+    const items=[[app.querySelector('.topic'),'辩题',match.config.topic],...['pro','con'].map((side,i)=>[app.querySelectorAll('.player')[i],labels[side],match.config[side]])];
+    items.forEach(([el,title,text],i)=>{if(!el)return;if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1){
+      const b=document.createElement('button');b.className='expand-text';b.dataset.expand=i;b.textContent='展开';b.setAttribute('aria-label','展开'+title);b.disabled=!!anim;b.onclick=()=>openDialog(title,esc(text),false);el.after(b);
+    }});
+  }
+  window.addEventListener('resize',()=>requestAnimationFrame(updateExpanders));
   function render(){if(!match)return;screen='match';const focus=rememberFocus();setTitle(match.config.name||D.DEFAULT_NAME);$('#more').hidden=false;const derived=D.derive(match),r=D.current(match),s=D.active(match),v=D.tally(r),voting=Object.values(r.speeches).every(s=>s.status==='done');const hp=anim?anim.before:derived.hp;
-    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<div class="finish-actions"><button class="primary" data-export="csv">下载 CSV</button><button class="primary" data-export="json">下载 JSON</button><button data-new-match>新比赛</button></div><p class="backup-status">刷新或关闭后清除，请先下载。</p><p class="download-feedback" data-download-feedback role="status"></p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting?`<section class="voting"><h3>评委投票</h3>${match.config.judges.map((name,i)=>`<div class="vote-row"><span>${esc(name)}</span>${['pro','con'].map(side=>`<button data-vote="${side}" data-index="${i}" aria-label="${esc(name)}投${labels[side]}" aria-pressed="${r.votes[i]===side}" class="${r.votes[i]===side?'selected':''}" ${r.settled||derived.winner?'disabled':''}>${labels[side]}</button>`).join('')}</div>`).join('')}${v?`<p class="result">${v.pro} : ${v.con} · <strong>${labels[v.winner]}${r.settled?'获胜':'领先'}</strong> · ${r.settled?'造成':'预计'} ${v.damage} HP 伤害${anim?`<br>${v.damage}秒 = ${v.damage} HP`:''}</p>`:''}</section>`:''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div>${previousVotesHTML(derived,r)}</section>`;
+    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<div class="finish-actions"><button class="primary" data-export="csv">下载 CSV</button><button class="primary" data-export="json">下载 JSON</button><button data-new-match>新比赛</button></div><p class="backup-status">刷新或关闭后清除，请先下载。</p><p class="download-feedback" data-download-feedback role="status"></p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting&&!r.settled&&!derived.winner?votingHTML(derived,r,v):''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div>${voting&&!r.settled&&!derived.winner?'':previousVotesHTML(derived,r)}</section>`;
+    enhanceMatch();bindDetails();
     if(app.querySelector('[data-backup]'))app.querySelector('[data-backup]').onclick=()=>exportDialog();
     app.querySelectorAll('[data-export]').forEach(button=>button.onclick=()=>exportData(button.dataset.export));
     if(app.querySelector('[data-new-match]'))app.querySelector('[data-new-match]').onclick=newMatch;
     app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>commit({type:'choose',mode:b.dataset.mode}));app.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>commit({type:b.dataset.action}));app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>commit({type:'vote',side:b.dataset.vote,index:Number(b.dataset.index)}));const re=app.querySelector('[data-rechoose]');if(re)re.onclick=()=>{openDialog('选择发言方式',`<div class="choices">${['statement','question'].map(mode=>`<button data-change="${mode}">${modes[mode]} · ${match.config[mode]/60}分钟</button>`).join('')}</div>`);dialog.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>{commit({type:'choose',mode:b.dataset.change});dialog.close();});};if(app.querySelector('[data-settle]'))app.querySelector('[data-settle]').onclick=settle;
     restoreFocus(focus);
   }
-  function settle(){if(anim||D.current(match).settled)return;const restoreAfterAnimation=app.contains(document.activeElement),before=D.derive(match).hp;if(!commit({type:'settle'}))return;if(!D.current(match).settled)return;const after=D.derive(match).hp,v=D.tally(D.current(match));if(!v.damage||matchMedia('(prefers-reduced-motion: reduce)').matches)return;anim={before,after,start:performance.now()};render();const bar=$(`#bar-${v.loser}`),parent=bar.parentElement;bar.style.width=`${after[v.loser]/match.config.hp*100}%`;parent.insertAdjacentHTML('beforeend',`<div class="damage-piece" style="left:${after[v.loser]/match.config.hp*100}%;width:${(before[v.loser]-after[v.loser])/match.config.hp*100}%"></div><span class="damage-number">−${v.damage}</span>`);const frame=now=>{if(!anim)return;const p=Math.min(1,(now-anim.start)/1600);const shown=Math.round(before[v.loser]+(after[v.loser]-before[v.loser])*(1-(1-p)**3));$(`#hp-${v.loser}`).textContent=shown;bar.style.background=healthColor(shown/match.config.hp);if(p<1)requestAnimationFrame(frame);else{anim=null;render();if(restoreAfterAnimation&&document.activeElement===document.body)restoreFocus({});}};requestAnimationFrame(frame);}
+
+
+  function settle(){
+    if(anim||D.current(match).settled)return;
+    const before=D.derive(match).hp;
+    if(!commit({type:'settle'}))return;
+    const after=D.derive(match).hp,v=D.tally(D.current(match));
+    if(!v.damage)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){document.getElementById('track-'+v.winner)?.classList.add('settlement-source');document.getElementById('bar-'+v.loser)?.classList.add('settlement-source');return;}
+    anim={before,after};render();
+    const source=document.querySelector('#track-'+v.winner+'>div'),bar=document.getElementById('bar-'+v.loser);
+    const from=source.getBoundingClientRect(),to=bar.parentElement.getBoundingClientRect();
+    const target={left:to.left+to.width*after[v.loser]/match.config.hp,top:to.top,width:to.width*(before[v.loser]-after[v.loser])/match.config.hp,height:to.height};
+    const line=document.createElement('div');line.className='transfer-line';document.body.append(line);
+    const color=getComputedStyle(source).backgroundColor;
+    const ghost=document.createElement('div');ghost.className='hp-ghost';ghost.style.width=before[v.loser]/match.config.hp*100+'%';bar.parentElement.append(ghost);
+    source.classList.add('source-glow');
+    let finished=false;const finish=()=>{if(finished)return;finished=true;line.remove();window.removeEventListener('resize',finish);anim=null;render();if(document.activeElement===document.body)restoreFocus({});};
+    window.addEventListener('resize',finish,{once:true});
+    const started=performance.now();
+    const frame=now=>{
+      if(finished)return;
+      const elapsed=(now-started)/1.65,p=Math.max(0,Math.min(1,(elapsed-150)/450)),ease=p*p*(3-2*p);
+      for(const key of ['left','top','width','height'])line.style[key]=(from[key]+(target[key]-from[key])*ease)+'px';
+      line.style.background=p<.25?color:'#c58484';line.style.opacity=elapsed<150?0:elapsed>600?Math.max(0,1-(elapsed-600)/350):1;
+      const progress=Math.max(0,Math.min(1,(elapsed-600)/350)),shrink=progress*progress*(3-2*progress);
+      const shown=Math.round(before[v.loser]+(after[v.loser]-before[v.loser])*shrink);
+      document.getElementById('hp-'+v.loser).textContent=shown;bar.style.width=shown/match.config.hp*100+'%';bar.style.background=healthColor(shown/match.config.hp);
+      ghost.style.opacity=Math.max(0,1-(elapsed-950)/150);
+      if(elapsed<1100)requestAnimationFrame(frame);else finish();
+    };requestAnimationFrame(frame);
+  }
   function undo(){if(!history.length){notice('没有可以撤回的操作。');return;}const label=historyLabels.pop()||'上一步操作';match=D.snapshot(history.pop(),Date.now());persist();closeMenu();render();notice(`已撤回：${label}；计时保持暂停。`);}
   function editRound(index){if(D.active(match)?.status==='running'&&!commit({type:'pause'}))return;const r=match.rounds[index];openDialog(`修改第 ${r.number} 回合`,`<form id="edit-form">${['pro','con'].filter(side=>r.speeches[side].mode).map(side=>{const s=r.speeches[side],sec=Math.floor(D.remaining(s,Date.now())/1000);return `<div class="edit-side"><h3>${labels[side]} · ${esc(match.config[side])}</h3><select name="${side}-mode" aria-label="${labels[side]}发言方式">${Object.keys(modes).map(mode=>`<option value="${mode}" ${s.mode===mode?'selected':''}>${modes[mode]}</option>`).join('')}</select><div class="subtle">剩余时间</div><div class="time-input"><input type="number" min="0" step="1" name="${side}-min" aria-label="${labels[side]}剩余分钟" value="${Math.floor(sec/60)}" required>分<input type="number" min="0" max="59" step="1" name="${side}-sec" aria-label="${labels[side]}剩余秒数" value="${sec%60}" required>秒</div></div>`;}).join('')}${Object.values(r.speeches).every(s=>s.status==='done')?`<h3>评委投票</h3>${match.config.judges.map((name,i)=>`<label class="field">${esc(name)}<select name="vote-${i}" aria-label="${esc(name)}的投票"><option value="">尚未投票</option><option value="pro" ${r.votes[i]==='pro'?'selected':''}>正方</option><option value="con" ${r.votes[i]==='con'?'selected':''}>反方</option></select></label>`).join('')}`:''}<p class="subtle">保存后从初始 HP 重算全部回合。</p><p id="edit-error" class="error" role="alert"></p><button class="primary wide">保存修改</button></form>`);const form=$('#edit-form'),readAction=()=>{const f=new FormData(form),speeches={};for(const side of ['pro','con'])if(f.has(`${side}-mode`)){
       const original=r.speeches[side],mode=f.get(`${side}-mode`),seconds=Number(f.get(`${side}-min`))*60+Number(f.get(`${side}-sec`)),patch={};
@@ -575,7 +757,7 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
   $('#more').onclick=()=>{if(anim)return;menu.hidden=!menu.hidden;$('#more').setAttribute('aria-expanded',String(!menu.hidden));const items=menuItems();menu.innerHTML=items.map(item=>`${item.separator?'<hr>':''}<button data-item="${item.id}" ${item.disabled?'disabled':''}>${item.label}${item.hint?`<small>${item.hint}</small>`:''}</button>`).join('')+`<a href="${githubURL}" target="_blank" rel="noopener noreferrer">GitHub 源代码 ↗</a>`;menu.querySelector('a').onclick=closeMenu;menu.querySelectorAll('button').forEach(b=>b.onclick=()=>items.find(item=>item.id===b.dataset.item).run());};
   document.addEventListener('click',e=>{if(!e.target.closest('header'))closeMenu();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();return;}if(screen!=='match'||!match||anim||dialog.open||!menu.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;const s=D.active(match);if(!s||D.derive(match).winner)return;if(e.code==='Space'&&['ready','paused','running'].includes(s.status)){e.preventDefault();commit({type:s.status==='running'?'pause':'start'});}if(e.key==='Enter'&&['running','paused'].includes(s.status)){e.preventDefault();commit({type:'finish'});}});
-  setInterval(()=>{if(screen!=='match'||!match||anim)return;const s=D.active(match);if(s?.status==='running'&&!D.derive(match).winner){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);if(value<=0)commit({type:'tick'});}},100);
+  setInterval(()=>{if(screen!=='match'||!match||anim)return;const s=D.active(match);if(s?.status==='running'&&!D.derive(match).winner){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);updateTrack(s);if(value<=0)commit({type:'tick'});}},100);
   // pagehide is best-effort. initialize() also clears completed records after an abrupt close.
   window.addEventListener('pagehide',()=>{
     const previous=match||saved?.match;

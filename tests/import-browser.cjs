@@ -9,8 +9,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  await run(`for(const [k,v] of Object.entries({name:'冬季邀请赛',topic:'科技是否让生活更美好',pro:'甲',con:'乙'}))document.querySelector('[name='+k+']').value=v;document.querySelectorAll('.judge-name').forEach((e,i)=>e.value='评委'+i);document.querySelector('#setup-form').requestSubmit()`);
  assert.equal(await run("document.querySelector('header strong').textContent"),'冬季邀请赛');
  await click('[data-mode=statement]');await click('[data-action=start]');await wait(1100);await click('[data-action=finish]');await click('[data-mode=question]');await click('[data-action=start]');await click('[data-action=finish]');
- for(let i=0;i<3;i++)await click(`[data-vote=pro][data-index="${i}"]`);await click('[data-settle]');await wait(1800);
- const health=await run("({color:getComputedStyle(document.querySelector('#bar-con')).backgroundColor,width:document.querySelector('.bar').getBoundingClientRect().width,height:document.querySelector('.bar').getBoundingClientRect().height})");assert.notEqual(health.color,'rgb(36, 151, 91)');assert.ok(health.width>400);assert.equal(health.height,16);
+ for(let i=0;i<3;i++)await click(`[data-vote=pro][data-index="${i}"]`);await click('[data-settle]');await wait(2100);
+ const health=await run("({color:getComputedStyle(document.querySelector('#bar-con')).backgroundColor,width:document.querySelector('.bar').getBoundingClientRect().width,height:document.querySelector('.bar').getBoundingClientRect().height})");assert.notEqual(health.color,'rgb(36, 151, 91)');assert.ok(health.width>400);assert.equal(health.height,12);
  await click('[data-action=next]');await click('[data-mode=question]');await click('[data-action=start]');await wait(200);
  await run('window.blobs=[];URL.createObjectURL=b=>{window.blobs.push(b);return "blob:unused"}');
  await click('#more');await click('[data-item=export]');await click('[data-export=json]');await click('[data-export=csv]');await click('[data-close]');
