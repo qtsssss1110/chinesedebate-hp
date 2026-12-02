@@ -22,7 +22,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await seed();await run("localStorage.setItem('hp-debate-v1','{broken');location.reload()");await wait(300);
  await run("window.backupBlob=null;URL.createObjectURL=b=>{backupBlob=b;return 'blob:review'}");await click('#raw-backup');assert.equal(await run('backupBlob.text()'),'{broken');
  // Configuring a replacement never runs the old timer or loses the draft to shortcuts.
- await seed("m=Debate.apply(m,{type:'choose',mode:'statement'},0)");await click('#fresh');await click('#confirm-new');
+ await seed("m=Debate.apply(m,{type:'choose',mode:'statement'},0)");assert.equal(await run("document.querySelector('header strong').textContent"),'hp辩论赛制');await click('#fresh');await click('#confirm-new');assert.equal(await run("document.querySelector('header strong').textContent"),'hp辩论赛制');assert.equal(await run("document.querySelector('[name=name]').value"),'hp辩论赛制');assert.equal(await run('document.title'),'hp辩论赛制');
  await run("document.querySelector('[name=topic]').value='保留草稿';document.activeElement.blur()");await key(' ','Space',32);await key('Enter','Enter',13);
  assert.equal(await run("document.querySelector('[name=topic]').value"),'保留草稿');assert.equal((await saved()).match.rounds[0].speeches.pro.status,'ready');
  // No-op saves preserve fractions and don't create undo noise.

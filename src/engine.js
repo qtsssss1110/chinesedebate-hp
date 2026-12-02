@@ -3,6 +3,7 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const other = side => side === 'pro' ? 'con' : 'pro';
   const MAX_VALUE = 1000000;
+  const DEFAULT_NAME = 'hp辩论赛制';
   function validate(c) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) throw Error('比赛设置无效。');
     if (c.name !== undefined && (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 80)) throw Error('比赛名称须为 1 至 80 个字。');
@@ -82,6 +83,6 @@
     return n;
   }
   function snapshot(m,now) { const n=clone(m); pauseAll(n,now); return n; }
-  const api={MAX_VALUE,clone,other,validate,create,current,remaining,seconds,tally,derive,active,apply,snapshot};
+  const api={DEFAULT_NAME,MAX_VALUE,clone,other,validate,create,current,remaining,seconds,tally,derive,active,apply,snapshot};
   if(typeof module!=='undefined') module.exports=api; else root.Debate=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

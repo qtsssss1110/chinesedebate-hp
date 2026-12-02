@@ -7,7 +7,7 @@
     if(!input || typeof input !== 'object' || Array.isArray(input))throw Error('比赛记录格式不完整。');
     const m=D.clone(input);D.validate(m.config);
     if(m.version!==1||!Array.isArray(m.rounds)||!m.rounds.length)throw Error('比赛记录格式不完整。');
-    m.config.name=String(m.config.name||'HP 辩论');
+    m.config.name=String(m.config.name||D.DEFAULT_NAME);
     m.rounds.forEach((r,i)=>{
       if(!r||r.number!==i+1||r.first!==(i%2?'con':'pro')||typeof r.settled!=='boolean'||!Array.isArray(r.votes)||r.votes.length!==m.config.judges.length||r.votes.some(v=>v!==null&&!['pro','con'].includes(v)))throw Error('回合顺序或评委投票无效。');
       for(const side of ['pro','con']){
@@ -30,7 +30,7 @@
   function documentFor(match,now=Date.now()){
     const m=D.snapshot(match,now),c=m.config,d=D.derive(m);
     const speech=s=>({'方式':modes[s.mode]||'未选择','状态':states[s.status],'上限秒':s.limit,'已用秒':(s.limit*1000-s.remaining)/1000,'剩余秒':s.remaining/1000});
-    return {'格式':'HP辩论比赛记录','版本':2,'导出时间':new Date(now).toISOString(),'比赛':{'名称':c.name||'HP 辩论','辩题':c.topic,'正方':c.pro,'反方':c.con,'评委':c.judges,'初始HP':c.hp,'申论秒':c.statement,'质询秒':c.question},'回合':d.records.map(r=>({'回合':r.number,'先手':sides[r.first],'正方发言':speech(r.speeches.pro),'反方发言':speech(r.speeches.con),'评委投票':r.votes.map((v,i)=>({'评委':c.judges[i],'投票':sides[v]||'未投票'})),'已结算':r.settled,'计入结果':r.counted,'正方票数':r.result?.pro??null,'反方票数':r.result?.con??null,'获胜方':r.settled?sides[r.result.winner]:null,'伤害HP':r.settled?r.result.damage:null,'正方HP':r.hp.pro,'反方HP':r.hp.con}))};
+    return {'格式':'HP辩论比赛记录','版本':2,'导出时间':new Date(now).toISOString(),'比赛':{'名称':c.name||D.DEFAULT_NAME,'辩题':c.topic,'正方':c.pro,'反方':c.con,'评委':c.judges,'初始HP':c.hp,'申论秒':c.statement,'质询秒':c.question},'回合':d.records.map(r=>({'回合':r.number,'先手':sides[r.first],'正方发言':speech(r.speeches.pro),'反方发言':speech(r.speeches.con),'评委投票':r.votes.map((v,i)=>({'评委':c.judges[i],'投票':sides[v]||'未投票'})),'已结算':r.settled,'计入结果':r.counted,'正方票数':r.result?.pro??null,'反方票数':r.result?.con??null,'获胜方':r.settled?sides[r.result.winner]:null,'伤害HP':r.settled?r.result.damage:null,'正方HP':r.hp.pro,'反方HP':r.hp.con}))};
   }
   function fromDocument(doc){
     if(!doc || typeof doc !== 'object' || Array.isArray(doc))throw Error('比赛记录格式无效。');
