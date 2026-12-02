@@ -3,3 +3,16 @@
 #menu button small{display:block;font-size:12px;line-height:1.5;color:#77777e;margin-top:3px}#menu button[data-item="records"],#menu button[data-item="new"]{border-top:1px solid #ededf0;border-radius:0;margin-top:4px;padding-top:13px}
 
 header strong{overflow-wrap:anywhere;max-width:85%}.import-entry{margin-bottom:18px}.resume .controls{flex-wrap:wrap}
+
+/* Shared modal header: the body scrolls independently of the title and status. */
+dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column}
+.dialog-header{flex:none;padding:24px 28px 20px;background:#fafafa}
+.dialog-head{margin-bottom:0;gap:16px}.dialog-head h2{min-width:0;overflow-wrap:anywhere}.dialog-head button{flex:none}
+.dialog-status{display:flex;align-items:center;gap:7px;margin:8px 0 0;color:#77777e;font-size:13px;line-height:1.6}
+.dialog-status svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.dialog-body{min-height:0;overflow-y:auto;padding:0 28px 28px;overscroll-behavior:contain}
+.rules h3{font-size:16px;font-weight:600;margin:22px 0 8px}.rules h3:first-child{margin-top:0}.rules p{font-size:14px;line-height:1.85;margin:8px 0;color:#55555c}
+#menu{max-height:calc(100dvh - 80px);overflow-y:auto}#menu hr{border:0;border-top:1px solid #e6e6e8;margin:8px 6px}
+#menu a{display:block;padding:10px 14px;color:inherit;text-decoration:none;border-radius:8px;font-size:14px}#menu a:hover{background:#f3f3f5}
+.help-links{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:24px;color:#77777e;font-size:13px}.help-links button{background:transparent;padding:4px 0;font-size:inherit;color:inherit}.help-links a{color:inherit;text-decoration:none}.help-links a:hover{text-decoration:underline}
+@media(max-width:650px){.dialog-header{padding:20px 20px 20px}.dialog-body{padding:0 20px 20px}#menu{right:20px}}
