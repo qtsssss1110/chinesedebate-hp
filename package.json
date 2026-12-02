@@ -1,0 +1,1 @@
+{"name":"hp-debate","version":"1.0.0","private":true,"scripts":{"build":"node scripts/build.cjs","test":"node --test tests/engine.test.cjs","start":"node scripts/serve.cjs"}}
