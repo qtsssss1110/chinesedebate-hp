@@ -3,6 +3,7 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const other = side => side === 'pro' ? 'con' : 'pro';
   function validate(c) {
+    if (c.name !== undefined && (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 80)) throw Error('比赛名称须为 1 至 80 个字。');
     if (!c.topic.trim() || !c.pro.trim() || !c.con.trim()) throw Error('请填写辩题和双方姓名。');
     if (!c.judges.length || c.judges.length % 2 === 0 || c.judges.some(n => !n.trim())) throw Error('请填写每位评委姓名，评委人数必须为奇数。');
     for (const key of ['hp', 'statement', 'question']) if (!Number.isSafeInteger(c[key]) || c[key] <= 0 || c[key] > 1000000) throw Error('HP 和时间须为 1 至 1000000 的整数。');
@@ -43,7 +44,9 @@
       case 'pause': if (!s || s.status !== 'running') throw Error('当前没有运行的计时。'); pauseAll(n,now); break;
       case 'finish': if (!s || !['running','paused'].includes(s.status)) throw Error('请先开始计时。'); finish(r,s,now); break;
       case 'tick': if (s?.status === 'running' && remaining(s,now) <= 0) finish(r,s,now); break;
-      case 'restart': if (!s?.mode) throw Error('请先选择方式。'); s.remaining=s.limit*1000; s.deadline=null; s.status='ready'; break;
+      case 'restart':
+        if (!s?.mode || !['running','paused'].includes(s.status)) throw Error('开始发言后才能重新计时。');
+        s.remaining=s.limit*1000; s.deadline=null; s.status='ready'; break;
       case 'vote': if(r.settled || Object.values(r.speeches).some(s=>s.status!=='done')) throw Error('当前不能投票。'); if(!['pro','con'].includes(action.side) || !Number.isInteger(action.index) || action.index < 0 || action.index >= r.votes.length) throw Error('投票无效。'); r.votes[action.index]=action.side; break;
       case 'settle': if(r.settled || Object.values(r.speeches).some(s=>s.status!=='done') || !tally(r)) throw Error('请完成全部发言和投票。'); r.settled=true; break;
       case 'next': if(!r.settled) throw Error('请先确认投票。'); n.rounds.push(round(r.number+1,n.config)); break;

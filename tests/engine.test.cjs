@@ -1,5 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),D=require('../src/engine.js');
 const config={topic:'测试辩题',pro:'甲',con:'乙',judges:['一','二','三'],hp:600,statement:360,question:300};
+test('重新计时恢复完整时长，等待手动开始',()=>{let m=D.create(config);assert.throws(()=>D.apply(m,{type:'restart'},0));m=D.apply(m,{type:'choose',mode:'statement'},0);m=D.apply(m,{type:'start'},0);m=D.apply(m,{type:'restart'},60000);assert.equal(D.active(m).status,'ready');assert.equal(D.active(m).deadline,null);assert.equal(D.remaining(D.active(m),999999),360000);m=D.apply(m,{type:'start'},1000000);assert.equal(D.remaining(D.active(m),1005000),355000);});
 function speech(m,mode,seconds){m=D.apply(m,{type:'choose',mode},0);m=D.apply(m,{type:'start'},0);return D.apply(m,{type:'finish'},(m.config[mode]-seconds)*1000);}
 function settle(m,side){for(let index=0;index<3;index++)m=D.apply(m,{type:'vote',side,index});return D.apply(m,{type:'settle'});}
 test('设置必填、奇数评委及数值约束',()=>{assert.throws(()=>D.create({...config,judges:['一','二']}));assert.throws(()=>D.create({...config,topic:''}));assert.throws(()=>D.create({...config,hp:NaN}));});
