@@ -27,15 +27,24 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
 @media(max-height:850px) and (min-width:650px){.round-heading{margin-bottom:12px}}
 
 .finish-summary{margin:0 auto 24px;padding:12px 16px;border:1px solid #d9e6ef;border-radius:10px;max-width:580px}.finish-summary .match-winner{margin:0 0 12px}
+
+/* Numeric scores must remain readable at every supported HP value. */
+.scoreboard,.timers{grid-template-columns:repeat(2,minmax(0,1fr))}.scoreboard>div,.speech{min-width:0}
+.hp{color:#1d1d1f}.done{color:#696970}.hint,.subtle,.side,.dialog-status,.help-links,.record.excluded,#menu button small{color:#66666d}
+.save-warning{border:1px solid #a84817;border-radius:8px;padding:12px;color:#7b310e;background:#fff3e9;font-size:14px;line-height:1.6}
+.save-warning button{background:transparent;color:inherit;text-decoration:underline;padding:2px 4px}
+@media(max-width:650px){.hp.hp-long{font-size:clamp(22px,8vw,38px);letter-spacing:-1px}.hp small{font-size:12px;margin-left:5px}.clock{font-size:clamp(22px,7.5vw,38px)}}
 </style></head><body><header><strong>HP 辩论</strong><button id="more" aria-label="更多" aria-expanded="false" hidden>•••</button><nav id="menu" hidden></nav></header><main id="app"></main><dialog id="dialog" aria-labelledby="dialog-title"></dialog><div id="notice" role="status"></div><script>(function (root) {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
   const other = side => side === 'pro' ? 'con' : 'pro';
+  const MAX_VALUE = 1000000;
   function validate(c) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) throw Error('比赛设置无效。');
     if (c.name !== undefined && (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 80)) throw Error('比赛名称须为 1 至 80 个字。');
-    if (!c.topic.trim() || !c.pro.trim() || !c.con.trim()) throw Error('请填写辩题和双方姓名。');
-    if (!c.judges.length || c.judges.length % 2 === 0 || c.judges.some(n => !n.trim())) throw Error('请填写每位评委姓名，评委人数必须为奇数。');
-    for (const key of ['hp', 'statement', 'question']) if (!Number.isSafeInteger(c[key]) || c[key] <= 0 || c[key] > 1000000) throw Error('HP 和时间须为 1 至 1000000 的整数。');
+    if (['topic','pro','con'].some(key => typeof c[key] !== 'string' || !c[key].trim())) throw Error('请填写辩题和双方姓名。');
+    if (!Array.isArray(c.judges) || !c.judges.length || c.judges.length % 2 === 0 || c.judges.some(n => typeof n !== 'string' || !n.trim())) throw Error('请填写每位评委姓名，评委人数必须为奇数。');
+    for (const key of ['hp', 'statement', 'question']) if (!Number.isSafeInteger(c[key]) || c[key] <= 0 || c[key] > MAX_VALUE) throw Error('HP 和时间须为 1 至 1000000 的整数。');
   }
   function round(number, c) {
     const first = number % 2 ? 'pro' : 'con';
@@ -44,10 +53,10 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
   }
   function create(config) { validate(config); return {version: 1, config: clone(config), rounds: [round(1, config)]}; }
   const current = m => m.rounds.at(-1);
-  const remaining = (s, now) => s.status === 'running' ? Math.max(0, s.deadline - now) : s.remaining;
+  const remaining = (s, now) => s.status === 'running' ? Math.min(s.remaining, Math.max(0, s.deadline - now)) : s.remaining;
   const seconds = s => Math.floor(s.remaining / 1000);
   function tally(r) {
-    if (r.votes.some(v => !['pro', 'con'].includes(v))) return null;
+    if (!r.votes.length || r.votes.some(v => !['pro', 'con'].includes(v))) return null;
     const pro = r.votes.filter(v => v === 'pro').length;
     const winner = pro > r.votes.length / 2 ? 'pro' : 'con';
     return {pro, con: r.votes.length - pro, winner, loser: other(winner), damage: seconds(r.speeches[winner])};
@@ -80,16 +89,27 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
       case 'settle': if(r.settled || Object.values(r.speeches).some(s=>s.status!=='done') || !tally(r)) throw Error('请完成全部发言和投票。'); r.settled=true; break;
       case 'next': if(!r.settled) throw Error('请先确认投票。'); n.rounds.push(round(r.number+1,n.config)); break;
       case 'edit': {
-        pauseAll(n,now); const target=n.rounds[action.index]; if(!target) throw Error('回合不存在。');
+        pauseAll(n,now); const target=Number.isInteger(action.index)&&n.rounds[action.index]; if(!target) throw Error('回合不存在。');
         for(const side of ['pro','con']) if(action.speeches?.[side]) {
           const patch=action.speeches[side], speech=target.speeches[side];
           if(!speech.mode) continue;
-          if(!['statement','question'].includes(patch.mode)) throw Error('发言方式无效。');
-          const limit=patch.mode === speech.mode ? speech.limit : n.config[patch.mode];
-          if(!Number.isInteger(patch.seconds)||patch.seconds<0||patch.seconds>limit) throw Error('剩余时间必须在所选方式的时间上限以内。');
-          speech.mode=patch.mode; speech.limit=limit; speech.remaining=patch.seconds*1000;
+          const mode = patch.mode === undefined ? speech.mode : patch.mode;
+          if(!['statement','question'].includes(mode)) throw Error('发言方式无效。');
+          const limit = mode === speech.mode ? speech.limit : n.config[mode];
+          const value = patch.seconds === undefined ? speech.remaining : patch.seconds * 1000;
+          if ((patch.seconds !== undefined && !Number.isInteger(patch.seconds)) || !Number.isFinite(value) || value < 0 || value > limit * 1000) throw Error('剩余时间必须在所选方式的时间上限以内。');
+          speech.mode = mode; speech.limit = limit; speech.remaining = value;
         }
-        if(action.votes) { if(action.votes.length!==target.votes.length || action.votes.some(v=>!['pro','con',null].includes(v)) || (target.settled&&action.votes.includes(null))) throw Error('请完成每名评委的投票。'); target.votes=action.votes; }
+        if(action.votes !== undefined) {
+          const votes=action.votes;
+          if(!Array.isArray(votes) || votes.length!==target.votes.length ||
+             votes.some(v=>!['pro','con',null].includes(v)) ||
+             (target.settled&&votes.includes(null)) ||
+             (votes.some(Boolean)&&Object.values(target.speeches).some(s=>s.status!=='done'))) {
+            throw Error('请完成发言并填写有效的评委投票。');
+          }
+          target.votes=votes.slice();
+        }
         break;
       }
       case 'info': validate(action.config); if(action.config.judges.length!==n.config.judges.length) throw Error('比赛开始后不能改变评委人数。'); n.config=clone(action.config); break;
@@ -98,7 +118,7 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
     return n;
   }
   function snapshot(m,now) { const n=clone(m); pauseAll(n,now); return n; }
-  const api={clone,other,validate,create,current,remaining,seconds,tally,derive,active,apply,snapshot};
+  const api={MAX_VALUE,clone,other,validate,create,current,remaining,seconds,tally,derive,active,apply,snapshot};
   if(typeof module!=='undefined') module.exports=api; else root.Debate=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
 </script><script>(function(root){
@@ -106,19 +126,22 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
   const D=typeof module!=='undefined'?require('./engine.js'):root.Debate;
   const sides={pro:'正方',con:'反方'}, modes={statement:'申论',question:'质询'}, states={waiting:'未轮到',choosing:'待选择',ready:'待开始',running:'计时中',paused:'已暂停',done:'已完成'};
   const key=(map,value)=>Object.keys(map).find(k=>map[k]===value);
-  function validateMatch(input){
+  function validateMatch(input, {preserveRunning = false} = {}){
+    if(!input || typeof input !== 'object' || Array.isArray(input))throw Error('比赛记录格式不完整。');
     const m=D.clone(input);D.validate(m.config);
     if(m.version!==1||!Array.isArray(m.rounds)||!m.rounds.length)throw Error('比赛记录格式不完整。');
     m.config.name=String(m.config.name||'HP 辩论');
     m.rounds.forEach((r,i)=>{
-      if(r.number!==i+1||r.first!==(i%2?'con':'pro')||typeof r.settled!=='boolean'||!Array.isArray(r.votes)||r.votes.length!==m.config.judges.length||r.votes.some(v=>v!==null&&!['pro','con'].includes(v)))throw Error('回合顺序或评委投票无效。');
+      if(!r||r.number!==i+1||r.first!==(i%2?'con':'pro')||typeof r.settled!=='boolean'||!Array.isArray(r.votes)||r.votes.length!==m.config.judges.length||r.votes.some(v=>v!==null&&!['pro','con'].includes(v)))throw Error('回合顺序或评委投票无效。');
       for(const side of ['pro','con']){
         const s=r.speeches?.[side];if(!s||s.side!==side||!Object.hasOwn(states,s.status))throw Error('发言状态无效。');
-        if(!Number.isFinite(s.remaining)||s.remaining<0||!Number.isSafeInteger(s.limit)||s.limit<0||s.limit>1000000||s.remaining>s.limit*1000)throw Error('剩余时间超出范围。');
+        if(!Number.isFinite(s.remaining)||s.remaining<0||!Number.isSafeInteger(s.limit)||s.limit<0||s.limit>D.MAX_VALUE||s.remaining>s.limit*1000)throw Error('剩余时间超出范围。');
         if(['waiting','choosing'].includes(s.status)){if(s.mode!==null||s.limit!==0||s.remaining!==0)throw Error('未选择的发言含有计时数据。');}
         else if(!Object.hasOwn(modes,s.mode)||s.limit===0)throw Error('发言方式或时间上限无效。');
         // Exported time is a frozen snapshot, never subtract time spent in a file.
-        if(s.status==='running')s.status='paused';s.deadline=null;
+        if(s.status==='running' && preserveRunning){
+          if(!Number.isFinite(s.deadline) || s.deadline < 0)throw Error('计时截止时间无效。');
+        }else{if(s.status==='running')s.status='paused';s.deadline=null;}
       }
       const a=r.speeches[r.first],b=r.speeches[D.other(r.first)];
       if(a.status==='waiting'||(a.status!=='done'&&b.status!=='waiting')||(a.status==='done'&&b.status==='waiting'))throw Error('发言顺序与状态不一致。');
@@ -133,43 +156,196 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
     return {'格式':'HP辩论比赛记录','版本':2,'导出时间':new Date(now).toISOString(),'比赛':{'名称':c.name||'HP 辩论','辩题':c.topic,'正方':c.pro,'反方':c.con,'评委':c.judges,'初始HP':c.hp,'申论秒':c.statement,'质询秒':c.question},'回合':d.records.map(r=>({'回合':r.number,'先手':sides[r.first],'正方发言':speech(r.speeches.pro),'反方发言':speech(r.speeches.con),'评委投票':r.votes.map((v,i)=>({'评委':c.judges[i],'投票':sides[v]||'未投票'})),'已结算':r.settled,'计入结果':r.counted,'正方票数':r.result?.pro??null,'反方票数':r.result?.con??null,'获胜方':r.settled?sides[r.result.winner]:null,'伤害HP':r.settled?r.result.damage:null,'正方HP':r.hp.pro,'反方HP':r.hp.con}))};
   }
   function fromDocument(doc){
+    if(!doc || typeof doc !== 'object' || Array.isArray(doc))throw Error('比赛记录格式无效。');
     if(doc.match)return validateMatch(doc.match); // Previous JSON exports duplicated derived results; ignore them.
     if(doc.格式!=='HP辩论比赛记录'||doc.版本!==2||!Array.isArray(doc.回合))throw Error('不支持的记录格式。请使用本应用导出的 JSON 或新版 CSV。');
     const c=doc.比赛;if(!c||!Array.isArray(c.评委))throw Error('缺少比赛信息。');
     const speech=(s,side)=>{if(!s||typeof s.上限秒!=='number'||typeof s.剩余秒!=='number')throw Error('缺少发言记录或时间格式无效。');return {side,mode:s.方式==='未选择'?null:key(modes,s.方式),status:key(states,s.状态),limit:s.上限秒,remaining:s.剩余秒*1000,deadline:null};};
     return validateMatch({version:1,config:{name:c.名称,topic:c.辩题,pro:c.正方,con:c.反方,judges:c.评委,hp:c.初始HP,statement:c.申论秒,question:c.质询秒},rounds:doc.回合.map(r=>{
-      if(!Array.isArray(r.评委投票)||r.评委投票.length!==c.评委.length||r.评委投票.some((v,i)=>v.评委!==c.评委[i]))throw Error('评委名单与投票不匹配。');
+      if(!r||!Array.isArray(r.评委投票)||r.评委投票.length!==c.评委.length||r.评委投票.some((v,i)=>!v||v.评委!==c.评委[i]))throw Error('评委名单与投票不匹配。');
       return {number:r.回合,first:key(sides,r.先手),speeches:{pro:speech(r.正方发言,'pro'),con:speech(r.反方发言,'con')},votes:r.评委投票.map(v=>v.投票==='未投票'?null:key(sides,v.投票)),settled:r.已结算};
     })});
   }
   function csvCell(value){let s=String(value??'');if(/^[=+\-@\t\r']/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+  const csvHeader=judges=>['回合','先手','正方方式','正方状态','正方上限秒','正方已用秒','正方剩余秒','反方方式','反方状态','反方上限秒','反方已用秒','反方剩余秒',...judges.map((n,i)=>`评委${i+1}：${n}`),'已结算','计入结果','正方票数','反方票数','获胜方','伤害HP','正方HP','反方HP'];
   function toCSV(doc){const c=doc.比赛,rows=[['HP辩论比赛记录','2'],['导出时间',doc.导出时间],...['名称','辩题','正方','反方','初始HP','申论秒','质询秒'].map(k=>[k,c[k]]),['评委',...c.评委],[]];
-    rows.push(['回合','先手','正方方式','正方状态','正方上限秒','正方已用秒','正方剩余秒','反方方式','反方状态','反方上限秒','反方已用秒','反方剩余秒',...c.评委.map((n,i)=>`评委${i+1}：${n}`),'已结算','计入结果','正方票数','反方票数','获胜方','伤害HP','正方HP','反方HP']);
+    rows.push(csvHeader(c.评委));
     for(const r of doc.回合){const a=r.正方发言,b=r.反方发言;rows.push([r.回合,r.先手,a.方式,a.状态,a.上限秒,a.已用秒,a.剩余秒,b.方式,b.状态,b.上限秒,b.已用秒,b.剩余秒,...r.评委投票.map(v=>v.投票),r.已结算?'是':'否',r.计入结果?'是':'否',r.正方票数,r.反方票数,r.获胜方,r.伤害HP,r.正方HP,r.反方HP]);}
     return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
   }
-  function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;text=text.replace(/^\uFEFF/,'');for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(!quoted&&(ch===','||ch==='\n'||ch==='\r')){row.push(cell);cell='';if(ch!==','){rows.push(row);row=[];if(ch==='\r'&&text[i+1]==='\n')i++;}}else cell+=ch;}if(quoted)throw Error('CSV 引号不完整。');if(cell||row.length){row.push(cell);rows.push(row);}return rows.map(r=>r.map(c=>/^'[=+\-@\t\r']/.test(c)?c.slice(1):c));}
-  function fromCSV(text){const rows=parseCSV(text);if(rows[0]?.[0]!=='HP辩论比赛记录'||rows[0][1]!=='2')throw Error('旧版 CSV 缺少恢复所需的发言状态。请改用之前导出的 JSON，或新版 CSV。');const at=rows.findIndex(r=>r[0]==='回合');if(at<0)throw Error('CSV 缺少回合表。');const meta=Object.fromEntries(rows.slice(1,at).filter(r=>r.length>1).map(r=>[r[0],r.slice(1)])),get=k=>meta[k]?.[0];const judges=meta.评委;if(!judges)throw Error('CSV 缺少评委名单。');const num=s=>{if(s==null||s.trim()===''||!Number.isFinite(Number(s)))throw Error('CSV 数字无效。');return Number(s);};
-    const doc={'格式':'HP辩论比赛记录','版本':2,'比赛':{名称:get('名称'),辩题:get('辩题'),正方:get('正方'),反方:get('反方'),评委:judges,初始HP:num(get('初始HP')),申论秒:num(get('申论秒')),质询秒:num(get('质询秒'))},'回合':[]};
-    for(const r of rows.slice(at+1).filter(r=>r.some(Boolean))){if(r.length!==20+judges.length)throw Error('CSV 回合列数不完整。');const speech=i=>({'方式':r[i],'状态':r[i+1],'上限秒':num(r[i+2]),'剩余秒':num(r[i+4])});const flag=r[12+judges.length];if(!['是','否'].includes(flag))throw Error('CSV 结算状态无效。');doc.回合.push({'回合':num(r[0]),'先手':r[1],'正方发言':speech(2),'反方发言':speech(7),'评委投票':judges.map((n,i)=>({评委:n,投票:r[12+i]})),'已结算':flag==='是'});}
+  function parseCSV(text){
+    const rows=[];let row=[],cell='',quoted=false,closed=false;
+    text=text.replace(/^\uFEFF/,'');
+    const pushCell=()=>{row.push(cell);cell='';closed=false;};
+    for(let i=0;i<text.length;i++){
+      const ch=text[i];
+      if(quoted){
+        if(ch==='"' && text[i+1]==='"'){cell+='"';i++;}
+        else if(ch==='"'){quoted=false;closed=true;}
+        else cell+=ch;
+      }else if(ch===',' || ch==='\n' || ch==='\r'){
+        pushCell();
+        if(ch!==','){rows.push(row);row=[];if(ch==='\r' && text[i+1]==='\n')i++;}
+      }else if(ch==='"' && !cell && !closed){quoted=true;}
+      else{if(closed || ch==='"')throw Error('CSV 引号位置无效。');cell+=ch;}
+    }
+    if(quoted)throw Error('CSV 引号不完整。');
+    if(cell || row.length || closed){pushCell();rows.push(row);}
+    return rows.map(r=>r.map(c=>/^'[=+\-@\t\r']/.test(c)?c.slice(1):c));
+  }
+  function fromCSV(text){
+    const rows=parseCSV(text);
+    if(rows[0]?.[0]!=='HP辩论比赛记录'||rows[0][1]!=='2') {
+      throw Error('旧版 CSV 缺少恢复所需的发言状态。请改用之前导出的 JSON，或新版 CSV。');
+    }
+    const at=rows.findIndex(r=>r[0]==='回合');
+    if(at<0)throw Error('CSV 缺少回合表。');
+    const metadata=rows.slice(1,at).filter(r=>r.length>1);
+    if(new Set(metadata.map(r=>r[0])).size!==metadata.length)throw Error('CSV 比赛设置存在重复字段。');
+    const meta=Object.fromEntries(metadata.map(r=>[r[0],r.slice(1)]));
+    const get=k=>meta[k]?.[0],judges=meta.评委;
+    if(!judges)throw Error('CSV 缺少评委名单。');
+    // The importer uses positional values, so a changed header must never be accepted silently.
+    const expected=csvHeader(judges);
+    if(rows[at].length!==expected.length || rows[at].some((value,i)=>value!==expected[i])) {
+      throw Error('CSV 列标题或顺序已更改，请使用原始导出文件。');
+    }
+    const num=value=>{
+      if(value==null||value.trim()===''||!Number.isFinite(Number(value)))throw Error('CSV 数字无效。');
+      return Number(value);
+    };
+    const doc={
+      '格式':'HP辩论比赛记录','版本':2,
+      '比赛':{名称:get('名称'),辩题:get('辩题'),正方:get('正方'),反方:get('反方'),评委:judges,
+        初始HP:num(get('初始HP')),申论秒:num(get('申论秒')),质询秒:num(get('质询秒'))},
+      '回合':[]
+    };
+    for(const row of rows.slice(at+1).filter(r=>r.some(Boolean))){
+      if(row.length!==expected.length)throw Error('CSV 回合列数不完整。');
+      const speech=i=>({'方式':row[i],'状态':row[i+1],'上限秒':num(row[i+2]),'剩余秒':num(row[i+4])});
+      const flag=row[12+judges.length];
+      if(!['是','否'].includes(flag))throw Error('CSV 结算状态无效。');
+      doc.回合.push({
+        '回合':num(row[0]),'先手':row[1],'正方发言':speech(2),'反方发言':speech(7),
+        '评委投票':judges.map((name,i)=>({评委:name,投票:row[12+i]})),'已结算':flag==='是'
+      });
+    }
     return fromDocument(doc);
   }
   function parse(text,filename){try{return /\.csv$/i.test(filename)?fromCSV(text):fromDocument(JSON.parse(text.replace(/^\uFEFF/,'')));}catch(e){throw Error('无法导入：'+e.message);}}
   const api={documentFor,toCSV,parse,validateMatch};if(typeof module!=='undefined')module.exports=api;else root.DebateRecords=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
+</script><script>(function (root) {
+  'use strict';
+  const R = typeof module !== 'undefined' ? require('./records.js') : root.DebateRecords;
+  const KEY = 'hp-debate-v1';
+  const MAX_UNDO = 50;
+  const MAX_SAVED_CHARS = 1000000;
+
+  function decode(raw) {
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.history)) throw Error('本地记录的撤回历史无效。');
+    // Local recovery retains the deadline; file imports freeze exported time instead.
+    const match = R.validateMatch(data.match, {preserveRunning: true});
+    const start = Math.max(0, data.history.length - MAX_UNDO);
+    const history = data.history.slice(start).map(entry => R.validateMatch(entry));
+    const historyLabels = history.map((_, i) => {
+      const label = data.historyLabels?.[start + i];
+      return typeof label === 'string' && label.length <= 1000 ? label : '上一步操作';
+    });
+    return {match, history, historyLabels};
+  }
+
+  function save(storage, match, snapshots, labels) {
+    let history = snapshots.slice(-MAX_UNDO);
+    let historyLabels = labels.slice(-history.length);
+    if (!history.length) historyLabels = [];
+    const originalLength = snapshots.length;
+    const trim = () => {
+      const count = Math.max(1, Math.ceil(history.length / 2));
+      history = history.slice(count);
+      historyLabels = historyLabels.slice(count);
+    };
+    let raw = JSON.stringify({match, history, historyLabels});
+    while (raw.length > MAX_SAVED_CHARS && history.length) {
+      trim();
+      raw = JSON.stringify({match, history, historyLabels});
+    }
+    for (;;) {
+      try {
+        storage.setItem(KEY, raw);
+        return {ok: true, history, historyLabels, trimmed: originalLength - history.length};
+      } catch (error) {
+        const quota = error.name === 'QuotaExceededError' || error.code === 22 || error.code === 1014;
+        if (!quota || !history.length) return {ok: false, error, history, historyLabels};
+        // Retrying setItem is atomic: a failed attempt leaves the old record intact.
+        trim();
+        raw = JSON.stringify({match, history, historyLabels});
+      }
+    }
+  }
+
+  const api = {KEY, MAX_UNDO, MAX_SAVED_CHARS, decode, save};
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.DebateStorage = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
 </script><script>(() => {
   'use strict';
   const D=Debate, $=s=>document.querySelector(s), app=$('#app'), dialog=$('#dialog'), menu=$('#menu');
-  const KEY='hp-debate-v1', labels={pro:'正方',con:'反方'}, modes={statement:'申论',question:'质询'};
+  const KEY=DebateStorage.KEY, labels={pro:'正方',con:'反方'}, modes={statement:'申论',question:'质询'};
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let match=null, history=[], historyLabels=[], saved=null, anim=null, noticeTimer, storageFailed=false, locallySaved=false;
+  let match=null, history=[], historyLabels=[], saved=null, anim=null, noticeTimer, storageFailed=false, locallySaved=false, screen='setup', rawSaved=null, recoveryError=null;
+  function rememberFocus(){
+    const element=document.activeElement;
+    if(!app.contains(element)||element===app)return null;
+    return {vote:element.dataset.vote,index:element.dataset.index,action:element.dataset.action,mode:element.dataset.mode};
+  }
+  function restoreFocus(previous){
+    if(!previous||dialog.open)return;
+    let target;
+    if(previous.vote)target=app.querySelector(`[data-vote="${previous.vote}"][data-index="${previous.index}"]`);
+    else if(previous.action)target=app.querySelector(`[data-action="${previous.action}"]`);
+    else if(previous.mode)target=app.querySelector(`[data-mode="${previous.mode}"]`);
+    if(!target||target.disabled)target=app.querySelector('[data-download], [data-action], [data-mode], [data-vote]:not(:disabled), [data-settle]:not(:disabled)');
+    if(target)target.focus({preventScroll:true});
+  }
+  function recoveryScreen(){
+    screen='recovery';$('#more').hidden=true;
+    app.innerHTML=`<section class="resume"><h1>无法恢复本地记录</h1><p>原始记录未被覆盖。请先下载原始备份，再导入有效记录或创建新比赛。</p><div class="controls"><button id="raw-backup" ${rawSaved===null?'disabled':''}>下载原始备份</button><button id="recovery-import">导入比赛</button><button id="recovery-new">设置新比赛</button></div><p class="subtle">设置新比赛不会立即覆盖记录；提交设置后才会替换。</p></section>`;
+    $('#raw-backup').onclick=()=>{
+      const url=URL.createObjectURL(new Blob([rawSaved],{type:'application/json'})),link=document.createElement('a');
+      link.href=url;link.download='HP辩论-原始存储备份.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    $('#recovery-import').onclick=importFile;$('#recovery-new').onclick=setup;
+  }
   function healthColor(ratio){const t=Math.max(0,Math.min(1,ratio));const stops=[[218,54,54],[207,151,30],[36,151,91]],a=t<.5?stops[0]:stops[1],b=t<.5?stops[1]:stops[2],p=t<.5?t*2:(t-.5)*2;return `rgb(${a.map((n,i)=>Math.round(n+(b[i]-n)*p)).join(', ')})`;}
-  function importFile(){const input=document.createElement('input');input.type='file';input.accept='.csv,.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>10*1024*1024)throw Error('文件超过 10 MB，请选择比赛记录文件。');const incoming=DebateRecords.parse(await file.text(),file.name);if(dialog.open)dialog.close();openDialog('继续导入的比赛',`<p><strong>${esc(incoming.config.name)}</strong></p><p>${esc(incoming.config.topic)}</p><p class="subtle">${esc(incoming.config.pro)} / ${esc(incoming.config.con)} · ${incoming.rounds.length} 个回合<br>计时将停在导出时刻，需手动开始。${match||saved?'<br>确认后替换浏览器中的比赛；可先导出原比赛。':''}</p><div class="controls">${match||saved?'<button id="backup-before-import">导出原比赛</button>':''}<button class="primary" id="confirm-import">确认导入</button></div>`);if($('#backup-before-import'))$('#backup-before-import').onclick=()=>{if(!match){match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');}exportData('json');};$('#confirm-import').onclick=()=>{match=incoming;history=[];historyLabels=[];saved=null;persist();dialog.close();render();notice('已导入比赛，计时保持停止。');};}catch(e){notice(e.message);}};input.click();}
+  function importFile(){const input=document.createElement('input');input.type='file';input.accept='.csv,.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>10*1024*1024)throw Error('文件超过 10 MB，请选择比赛记录文件。');const incoming=DebateRecords.parse(await file.text(),file.name);if(dialog.open)dialog.close();openDialog('继续导入的比赛',`<p><strong>${esc(incoming.config.name)}</strong></p><p>${esc(incoming.config.topic)}</p><p class="subtle">${esc(incoming.config.pro)} / ${esc(incoming.config.con)} · ${incoming.rounds.length} 个回合<br>计时将停在导出时刻，需手动开始。${match||saved?'<br>确认后替换浏览器中的比赛；可先导出原比赛。':''}</p><div class="controls">${match||saved?'<button id="backup-before-import">导出原比赛</button>':''}<button class="primary" id="confirm-import">确认导入</button></div>`);if($('#backup-before-import'))$('#backup-before-import').onclick=()=>{exportData('json',match||D.snapshot(saved.match,Date.now()));};$('#confirm-import').onclick=()=>{match=incoming;history=[];historyLabels=[];saved=null;persist();dialog.close();render();notice('已导入比赛，计时保持停止。');};}catch(e){notice(e.message);}};input.click();}
   const time=ms=>{const sec=Math.floor(Math.max(0,ms)/1000);return `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};
   function notice(text){$('#notice').textContent=text;$('#notice').style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').style.display='none',6000);}
-  try { const raw=localStorage.getItem(KEY); if(raw){saved=JSON.parse(raw); D.validate(saved.match.config); if(saved.match.version!==1 || !Array.isArray(saved.history)) throw Error(); D.derive(saved.match);} } catch { notice('本地记录无法读取。原始数据未覆盖，请先导出浏览器存储备份。'); storageFailed=true; }
-  function persist(){if(!match)return;try{localStorage.setItem(KEY,JSON.stringify({match,history,historyLabels}));locallySaved=true;}catch{locallySaved=false;if(!storageFailed)notice('本地保存失败，请立即导出比赛记录。');storageFailed=true;}}
-  function commit(action){if(anim)return;try{const now=Date.now(), next=D.apply(match,action,now);historyLabels.push(actionLabel(action));history.push(D.snapshot(match,now));match=next;persist();render();}catch(e){notice(e.message);}}
+  try {
+    rawSaved=localStorage.getItem(KEY);
+    if(rawSaved)saved=DebateStorage.decode(rawSaved);
+  }catch(error){recoveryError=error;}
+  function persist(){
+    if(!match)return false;
+    let result;
+    try{result=DebateStorage.save(localStorage,match,history,historyLabels);}
+    catch(error){result={ok:false,error,history,historyLabels};}
+    history=result.history;historyLabels=result.historyLabels;
+    locallySaved=result.ok;
+    if(!result.ok && !storageFailed)notice('本地保存失败，请立即导出比赛记录。');
+    storageFailed=!result.ok;
+    return result.ok;
+  }
+  function commit(action){
+    if(anim)return false;
+    try{
+      const now=Date.now(),next=D.apply(match,action,now);
+      if(JSON.stringify(next)===JSON.stringify(match))return true;
+      historyLabels.push(actionLabel(action));history.push(D.snapshot(match,now));
+      match=next;persist();render();return true;
+    }catch(error){notice(error.message);return false;}
+  }
   // Labels are optional metadata beside the existing snapshots; old saves still work.
   function actionLabel(action){
     const side=labels[D.active(match)?.side]||'';
@@ -218,12 +394,13 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
   function closeMenu(){menu.hidden=true;$('#more').setAttribute('aria-expanded','false');}
   function openDialog(title,content){
     closeMenu();
-    if(match&&D.active(match)?.status==='running')commit({type:'pause'});
-    const paused=match&&!D.derive(match).winner&&D.active(match)?.status==='paused';
+    if(screen==='match'&&match&&D.active(match)?.status==='running')commit({type:'pause'});
+    const paused=screen==='match'&&match&&!D.derive(match).winner&&D.active(match)?.status==='paused';
     dialog.innerHTML=`<div class="dialog-header"><div class="dialog-head"><h2 id="dialog-title">${title}</h2><button data-close aria-label="关闭">×</button></div>${paused?'<p class="dialog-status" id="dialog-status"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3v10M11 3v10"/></svg>弹窗打开期间，计时保持暂停</p>':''}</div><div class="dialog-body">${content}</div>`;
     if(paused)dialog.setAttribute('aria-describedby','dialog-status');else dialog.removeAttribute('aria-describedby');
     dialog.showModal();dialog.querySelector('[data-close]').onclick=()=>dialog.close();
   }
+  dialog.addEventListener('close',()=>{if(screen==='match'&&document.activeElement===document.body)$('#more').focus({preventScroll:true});});
   const githubURL='https://github.com/qtsssss1110/chinesedebate-hp';
   function rules(){openDialog('赛制说明',`<article class="rules">
     <h3>比赛流程</h3><p>双方进行单人辩论。第一回合由正方先发言，此后每回合交替先手。每回合双方各有一次发言机会，轮到发言时选择申论或质询。</p>
@@ -234,23 +411,30 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
   </article>`);}
   function helpLinks(){return `<div class="help-links"><button type="button" data-rules>赛制说明</button><span aria-hidden="true">·</span><a href="${githubURL}" target="_blank" rel="noopener noreferrer">GitHub 源代码 ↗</a></div>`;}
 
-  function fields(c,editing=false){return `<label class="field">比赛名称<input name="name" required maxlength="80" value="${esc(c.name||'HP 辩论')}" placeholder="输入比赛名称"></label><label class="field">辩题<input name="topic" required maxlength="300" value="${esc(c.topic)}" placeholder="输入本场辩题"></label><div class="pair"><label class="field">正方辩手<input name="pro" required maxlength="60" value="${esc(c.pro)}" placeholder="姓名"></label><label class="field">反方辩手<input name="con" required maxlength="60" value="${esc(c.con)}" placeholder="姓名"></label></div><div class="section-label">评委</div><div id="judge-inputs">${c.judges.map((name,i)=>judgeInput(name,i,editing)).join('')}</div>${editing?'':'<button type="button" class="quiet" id="add-judge">＋ 添加评委</button>'}<details><summary>更多设置</summary><div class="settings"><label class="field">初始 HP<input name="hp" type="number" min="1" max="1000000" step="1" required value="${c.hp}"></label><label class="field">申论（分钟）<input name="statement" type="number" min="0.0166666667" max="10000" step="any" required value="${c.statement/60}"></label><label class="field">质询（分钟）<input name="question" type="number" min="0.0166666667" max="10000" step="any" required value="${c.question/60}"></label></div>${editing?'<p class="subtle">初始 HP 会重算全部回合；时长设置仅用于之后的方式选择，已有发言保留原上限。</p>':''}</details><p class="error" id="form-error" role="alert"></p>`;}
+  function fields(c,editing=false){return `<label class="field">比赛名称<input name="name" required maxlength="80" value="${esc(c.name||'HP 辩论')}" placeholder="输入比赛名称"></label><label class="field">辩题<input name="topic" required maxlength="300" value="${esc(c.topic)}" placeholder="输入本场辩题"></label><div class="pair"><label class="field">正方辩手<input name="pro" required maxlength="60" value="${esc(c.pro)}" placeholder="姓名"></label><label class="field">反方辩手<input name="con" required maxlength="60" value="${esc(c.con)}" placeholder="姓名"></label></div><div class="section-label">评委</div><div id="judge-inputs">${c.judges.map((name,i)=>judgeInput(name,i,editing)).join('')}</div>${editing?'':'<button type="button" class="quiet" id="add-judge">＋ 添加评委</button>'}<details><summary>更多设置</summary><div class="settings"><label class="field">初始 HP<input name="hp" type="number" min="1" max="${D.MAX_VALUE}" step="1" required value="${c.hp}"></label><label class="field">申论（分钟）<input name="statement" type="number" min="${1/60}" max="${D.MAX_VALUE/60}" step="any" required value="${c.statement/60}"></label><label class="field">质询（分钟）<input name="question" type="number" min="${1/60}" max="${D.MAX_VALUE/60}" step="any" required value="${c.question/60}"></label></div>${editing?'<p class="subtle">初始 HP 会重算全部回合；时长设置仅用于之后的方式选择，已有发言保留原上限。</p>':''}</details><p class="error" id="form-error" role="alert"></p>`;}
   function judgeInput(name,i,editing){return `<div class="judge-input"><input class="judge-name" required maxlength="60" aria-label="评委 ${i+1}" placeholder="评委 ${i+1}" value="${esc(name)}">${editing?'':'<button type="button" class="remove-judge" aria-label="删除这名评委">−</button>'}</div>`;}
   function configFrom(form){const f=new FormData(form);return {name:f.get('name').trim(),topic:f.get('topic').trim(),pro:f.get('pro').trim(),con:f.get('con').trim(),judges:[...form.querySelectorAll('.judge-name')].map(e=>e.value.trim()),hp:Number(f.get('hp')),statement:Math.round(Number(f.get('statement'))*60),question:Math.round(Number(f.get('question'))*60)};}
-  function setup(){closeMenu();$('#more').hidden=true;app.innerHTML=`<section class="setup"><h1>设置比赛</h1><button class="quiet import-entry" type="button">导入 CSV / JSON 继续比赛</button><form id="setup-form">${fields({topic:'',pro:'',con:'',judges:['','',''],hp:600,statement:360,question:300})}<button class="primary wide" type="submit">开始比赛</button></form>${helpLinks()}</section>`;$('[data-rules]').onclick=rules;$('.import-entry').onclick=importFile;$('#add-judge').onclick=()=>$('#judge-inputs').insertAdjacentHTML('beforeend',judgeInput('',$('.judge-name')?document.querySelectorAll('.judge-name').length:0,false));$('#judge-inputs').onclick=e=>{if(e.target.closest('.remove-judge'))e.target.closest('.judge-input').remove();};$('#setup-form').onsubmit=e=>{e.preventDefault();try{const c=configFrom(e.target);D.validate(c);match=D.create(c);history=[];historyLabels=[];saved=null;persist();render();}catch(err){$('#form-error').textContent=err.message;}};}
-  function resume(){app.innerHTML=`<section class="resume"><h1>${esc(saved.match.config.topic)}</h1><p class="subtle">${esc(saved.match.config.pro)} · ${esc(saved.match.config.con)}</p><p class="subtle">恢复后计时暂停，离开页面期间的时间仍会扣除。<br>如需调整，可在「更多」中修改剩余时间。</p><div class="controls"><button class="primary" id="resume">继续比赛</button><button id="fresh">新比赛</button><button class="import-entry">导入比赛</button></div></section>`;$('.import-entry').onclick=importFile;document.querySelector('header strong').textContent=saved.match.config.name||'HP 辩论';$('#resume').onclick=()=>{match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');persist();render();};$('#fresh').onclick=()=>{match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');newMatch();};}
+  function setup(){screen='setup';closeMenu();$('#more').hidden=true;app.innerHTML=`<section class="setup"><h1>设置比赛</h1><button class="quiet import-entry" type="button">导入 CSV / JSON 继续比赛</button><form id="setup-form">${fields({topic:'',pro:'',con:'',judges:['','',''],hp:600,statement:360,question:300})}<button class="primary wide" type="submit">开始比赛</button></form>${helpLinks()}</section>`;$('[data-rules]').onclick=rules;$('.import-entry').onclick=importFile;$('#add-judge').onclick=()=>$('#judge-inputs').insertAdjacentHTML('beforeend',judgeInput('',$('.judge-name')?document.querySelectorAll('.judge-name').length:0,false));$('#judge-inputs').onclick=e=>{if(e.target.closest('.remove-judge'))e.target.closest('.judge-input').remove();};$('#setup-form').onsubmit=e=>{e.preventDefault();try{const c=configFrom(e.target);D.validate(c);match=D.create(c);history=[];historyLabels=[];saved=null;persist();render();}catch(err){$('#form-error').textContent=err.message;}};}
+  function resume(){screen='resume';app.innerHTML=`<section class="resume"><h1>${esc(saved.match.config.topic)}</h1><p class="subtle">${esc(saved.match.config.pro)} · ${esc(saved.match.config.con)}</p><p class="subtle">恢复后计时暂停，离开页面期间的时间仍会扣除。<br>如需调整，可在「更多」中修改剩余时间。</p><div class="controls"><button class="primary" id="resume">继续比赛</button><button id="fresh">新比赛</button><button class="import-entry">导入比赛</button></div></section>`;$('.import-entry').onclick=importFile;document.querySelector('header strong').textContent=saved.match.config.name||'HP 辩论';$('#resume').onclick=()=>{match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');persist();render();};$('#fresh').onclick=()=>{match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');newMatch();};}
   function speechHTML(s,r){if(s.status==='waiting')return '';if(s.status==='choosing')return `<div class="choices"><button data-mode="statement">申论 · ${match.config.statement/60}分钟</button><button data-mode="question">质询 · ${match.config.question/60}分钟</button></div>`;return `<div class="mode">${modes[s.mode]}</div><div class="clock ${s.status==='done'?'done':''}" id="clock-${s.side}">${time(D.remaining(s,Date.now()))}</div><div class="hint">${s.status==='done'?'剩余时间':s.side===r.first?'先手':'后手 · 结束后投票'}</div>${s.status==='ready'?'<button class="quiet" data-rechoose>重新选择</button>':''}`;}
-  function render(){if(!match)return;document.querySelector('header strong').textContent=match.config.name||'HP 辩论';document.title=match.config.name||'HP 辩论';$('#more').hidden=false;const derived=D.derive(match),r=D.current(match),s=D.active(match),v=D.tally(r),voting=Object.values(r.speeches).every(s=>s.status==='done');const hp=anim?anim.before:derived.hp;
-    app.innerHTML=`<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp" style="color:${healthColor(hp[side]/match.config.hp)}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<button class="primary" data-download>下载比赛记录</button><p class="backup-status">${backupMessage()}</p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting?`<section class="voting"><h3>评委投票</h3>${match.config.judges.map((name,i)=>`<div class="vote-row"><span>${esc(name)}</span>${['pro','con'].map(side=>`<button data-vote="${side}" data-index="${i}" aria-label="${esc(name)}投${labels[side]}" aria-pressed="${r.votes[i]===side}" class="${r.votes[i]===side?'selected':''}" ${r.settled||derived.winner?'disabled':''}>${labels[side]}</button>`).join('')}</div>`).join('')}${v?`<p class="result">${v.pro} : ${v.con} · <strong>${labels[v.winner]}${r.settled?'获胜':'领先'}</strong> · ${r.settled?'造成':'预计'} ${v.damage} HP 伤害${anim?`<br>${v.damage}秒 = ${v.damage} HP`:''}</p>`:''}</section>`:''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div></section>`;
+  function render(){if(!match)return;screen='match';const focus=rememberFocus();document.querySelector('header strong').textContent=match.config.name||'HP 辩论';document.title=match.config.name||'HP 辩论';$('#more').hidden=false;const derived=D.derive(match),r=D.current(match),s=D.active(match),v=D.tally(r),voting=Object.values(r.speeches).every(s=>s.status==='done');const hp=anim?anim.before:derived.hp;
+    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<button class="primary" data-download>下载比赛记录</button><p class="backup-status">${backupMessage()}</p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting?`<section class="voting"><h3>评委投票</h3>${match.config.judges.map((name,i)=>`<div class="vote-row"><span>${esc(name)}</span>${['pro','con'].map(side=>`<button data-vote="${side}" data-index="${i}" aria-label="${esc(name)}投${labels[side]}" aria-pressed="${r.votes[i]===side}" class="${r.votes[i]===side?'selected':''}" ${r.settled||derived.winner?'disabled':''}>${labels[side]}</button>`).join('')}</div>`).join('')}${v?`<p class="result">${v.pro} : ${v.con} · <strong>${labels[v.winner]}${r.settled?'获胜':'领先'}</strong> · ${r.settled?'造成':'预计'} ${v.damage} HP 伤害${anim?`<br>${v.damage}秒 = ${v.damage} HP`:''}</p>`:''}</section>`:''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div></section>`;
+    if(app.querySelector('[data-backup]'))app.querySelector('[data-backup]').onclick=exportDialog;
     if(app.querySelector('[data-download]'))app.querySelector('[data-download]').onclick=exportDialog;
     app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>commit({type:'choose',mode:b.dataset.mode}));app.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>commit({type:b.dataset.action}));app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>commit({type:'vote',side:b.dataset.vote,index:Number(b.dataset.index)}));const re=app.querySelector('[data-rechoose]');if(re)re.onclick=()=>{openDialog('选择发言方式',`<div class="choices">${['statement','question'].map(mode=>`<button data-change="${mode}">${modes[mode]} · ${match.config[mode]/60}分钟</button>`).join('')}</div>`);dialog.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>{commit({type:'choose',mode:b.dataset.change});dialog.close();});};if(app.querySelector('[data-settle]'))app.querySelector('[data-settle]').onclick=settle;
+    restoreFocus(focus);
   }
-  function settle(){if(anim||D.current(match).settled)return;const before=D.derive(match).hp;commit({type:'settle'});if(!D.current(match).settled)return;const after=D.derive(match).hp,v=D.tally(D.current(match));if(!v.damage)return;anim={before,after,start:performance.now()};render();const bar=$(`#bar-${v.loser}`),parent=bar.parentElement;bar.style.width=`${after[v.loser]/match.config.hp*100}%`;parent.insertAdjacentHTML('beforeend',`<div class="damage-piece" style="left:${after[v.loser]/match.config.hp*100}%;width:${(before[v.loser]-after[v.loser])/match.config.hp*100}%"></div><span class="damage-number">−${v.damage}</span>`);const frame=now=>{if(!anim)return;const p=Math.min(1,(now-anim.start)/1600);const shown=Math.round(before[v.loser]+(after[v.loser]-before[v.loser])*(1-(1-p)**3));$(`#hp-${v.loser}`).textContent=shown;$(`#hp-${v.loser}`).parentElement.style.color=healthColor(shown/match.config.hp);bar.style.background=healthColor(shown/match.config.hp);if(p<1)requestAnimationFrame(frame);else{anim=null;render();}};requestAnimationFrame(frame);}
+  function settle(){if(anim||D.current(match).settled)return;const restoreAfterAnimation=app.contains(document.activeElement),before=D.derive(match).hp;if(!commit({type:'settle'}))return;if(!D.current(match).settled)return;const after=D.derive(match).hp,v=D.tally(D.current(match));if(!v.damage||matchMedia('(prefers-reduced-motion: reduce)').matches)return;anim={before,after,start:performance.now()};render();const bar=$(`#bar-${v.loser}`),parent=bar.parentElement;bar.style.width=`${after[v.loser]/match.config.hp*100}%`;parent.insertAdjacentHTML('beforeend',`<div class="damage-piece" style="left:${after[v.loser]/match.config.hp*100}%;width:${(before[v.loser]-after[v.loser])/match.config.hp*100}%"></div><span class="damage-number">−${v.damage}</span>`);const frame=now=>{if(!anim)return;const p=Math.min(1,(now-anim.start)/1600);const shown=Math.round(before[v.loser]+(after[v.loser]-before[v.loser])*(1-(1-p)**3));$(`#hp-${v.loser}`).textContent=shown;bar.style.background=healthColor(shown/match.config.hp);if(p<1)requestAnimationFrame(frame);else{anim=null;render();if(restoreAfterAnimation&&document.activeElement===document.body)restoreFocus({});}};requestAnimationFrame(frame);}
   function undo(){if(!history.length){notice('没有可以撤回的操作。');return;}const label=historyLabels.pop()||'上一步操作';match=D.snapshot(history.pop(),Date.now());persist();closeMenu();render();notice(`已撤回：${label}；计时保持暂停。`);}
-  function editRound(index){const r=match.rounds[index];openDialog(`修改第 ${r.number} 回合`,`<form id="edit-form">${['pro','con'].filter(side=>r.speeches[side].mode).map(side=>{const s=r.speeches[side],sec=Math.floor(D.remaining(s,Date.now())/1000);return `<div class="edit-side"><h3>${labels[side]} · ${esc(match.config[side])}</h3><select name="${side}-mode" aria-label="${labels[side]}发言方式">${Object.keys(modes).map(mode=>`<option value="${mode}" ${s.mode===mode?'selected':''}>${modes[mode]}</option>`).join('')}</select><div class="subtle">剩余时间</div><div class="time-input"><input type="number" min="0" step="1" name="${side}-min" aria-label="${labels[side]}剩余分钟" value="${Math.floor(sec/60)}" required>分<input type="number" min="0" max="59" step="1" name="${side}-sec" aria-label="${labels[side]}剩余秒数" value="${sec%60}" required>秒</div></div>`;}).join('')}${Object.values(r.speeches).every(s=>s.status==='done')?`<h3>评委投票</h3>${match.config.judges.map((name,i)=>`<label class="field">${esc(name)}<select name="vote-${i}" aria-label="${esc(name)}的投票"><option value="">尚未投票</option><option value="pro" ${r.votes[i]==='pro'?'selected':''}>正方</option><option value="con" ${r.votes[i]==='con'?'selected':''}>反方</option></select></label>`).join('')}`:''}<p class="subtle">保存后从初始 HP 重算全部回合。</p><p id="edit-error" class="error" role="alert"></p><button class="primary wide">保存修改</button></form>`);const form=$('#edit-form'),readAction=()=>{const f=new FormData(form),speeches={};for(const side of ['pro','con'])if(f.has(`${side}-mode`))speeches[side]={mode:f.get(`${side}-mode`),seconds:Number(f.get(`${side}-min`))*60+Number(f.get(`${side}-sec`))};const action={type:'edit',index,speeches};if(f.has('vote-0'))action.votes=r.votes.map((_,i)=>f.get(`vote-${i}`)||null);return action;};correctionPreview(form,readAction,'#edit-error');form.onsubmit=e=>{e.preventDefault();const action=readAction();try{D.apply(match,action);commit(action);dialog.close();}catch(err){$('#edit-error').textContent=err.message;}};}
+  function editRound(index){if(D.active(match)?.status==='running'&&!commit({type:'pause'}))return;const r=match.rounds[index];openDialog(`修改第 ${r.number} 回合`,`<form id="edit-form">${['pro','con'].filter(side=>r.speeches[side].mode).map(side=>{const s=r.speeches[side],sec=Math.floor(D.remaining(s,Date.now())/1000);return `<div class="edit-side"><h3>${labels[side]} · ${esc(match.config[side])}</h3><select name="${side}-mode" aria-label="${labels[side]}发言方式">${Object.keys(modes).map(mode=>`<option value="${mode}" ${s.mode===mode?'selected':''}>${modes[mode]}</option>`).join('')}</select><div class="subtle">剩余时间</div><div class="time-input"><input type="number" min="0" step="1" name="${side}-min" aria-label="${labels[side]}剩余分钟" value="${Math.floor(sec/60)}" required>分<input type="number" min="0" max="59" step="1" name="${side}-sec" aria-label="${labels[side]}剩余秒数" value="${sec%60}" required>秒</div></div>`;}).join('')}${Object.values(r.speeches).every(s=>s.status==='done')?`<h3>评委投票</h3>${match.config.judges.map((name,i)=>`<label class="field">${esc(name)}<select name="vote-${i}" aria-label="${esc(name)}的投票"><option value="">尚未投票</option><option value="pro" ${r.votes[i]==='pro'?'selected':''}>正方</option><option value="con" ${r.votes[i]==='con'?'selected':''}>反方</option></select></label>`).join('')}`:''}<p class="subtle">保存后从初始 HP 重算全部回合。</p><p id="edit-error" class="error" role="alert"></p><button class="primary wide">保存修改</button></form>`);const form=$('#edit-form'),readAction=()=>{const f=new FormData(form),speeches={};for(const side of ['pro','con'])if(f.has(`${side}-mode`)){
+      const original=r.speeches[side],mode=f.get(`${side}-mode`),seconds=Number(f.get(`${side}-min`))*60+Number(f.get(`${side}-sec`)),patch={};
+      if(mode!==original.mode)patch.mode=mode;
+      if(seconds!==Math.floor(original.remaining/1000))patch.seconds=seconds;
+      if(Object.keys(patch).length)speeches[side]=patch;
+    }const action={type:'edit',index,speeches};if(f.has('vote-0'))action.votes=r.votes.map((_,i)=>f.get(`vote-${i}`)||null);return action;};correctionPreview(form,readAction,'#edit-error');form.onsubmit=e=>{e.preventDefault();const action=readAction();try{D.apply(match,action);if(commit(action))dialog.close();}catch(err){$('#edit-error').textContent=err.message;}};}
   function records(){const d=D.derive(match);openDialog('比赛记录',d.records.map((r,i)=>`<article class="record ${r.counted?'':'excluded'}"><h3>第 ${r.number} 回合${r.counted?'':' · 不计入结果'}</h3><p>${labels[r.first]}先手</p>${['pro','con'].map(side=>{const s=r.speeches[side],rem=D.remaining(s,Date.now());return `<p>${labels[side]}：${s.mode?`${modes[s.mode]} · 上限 ${time(s.limit*1000)} · 用时 ${time(s.limit*1000-rem)} · 剩余 ${time(rem)}`:'尚未选择'}</p>`;}).join('')}<p>${match.config.judges.map((name,j)=>`${esc(name)}：${labels[r.votes[j]]||'未投票'}`).join('　')}</p><p>${r.settled&&r.result?`${r.result.pro} : ${r.result.con} · ${labels[r.result.winner]}获胜 · 伤害 ${r.result.damage} HP · 结算后 ${r.hp.pro} / ${r.hp.con} HP`:'尚未结算'}</p><button class="quiet" data-edit="${i}">修改本回合</button></article>`).join(''));dialog.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{dialog.close();editRound(Number(b.dataset.edit));});}
-  function editInfo(){openDialog('修改比赛信息',`<form id="info-form">${fields(match.config,true)}<button class="primary wide">保存修改</button></form>`);const form=$('#info-form'),readAction=()=>({type:'info',config:configFrom(form)});correctionPreview(form,readAction,'#form-error');form.onsubmit=e=>{e.preventDefault();const action=readAction();try{D.apply(match,action);commit(action);dialog.close();}catch(err){$('#form-error').textContent=err.message;}};}
-  function exportData(format){const doc=DebateRecords.documentFor(match);const content=format==='json'?JSON.stringify(doc,null,2):DebateRecords.toCSV(doc);const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(match.config.name||'HP辩论').replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toISOString().slice(0,10)+'.'+format;a.click();if($('#download-feedback'))$('#download-feedback').textContent='已发起下载，请在浏览器下载列表中确认文件已保存。';setTimeout(()=>URL.revokeObjectURL(url),1000);closeMenu();}
+  function editInfo(){openDialog('修改比赛信息',`<form id="info-form">${fields(match.config,true)}<button class="primary wide">保存修改</button></form>`);const form=$('#info-form'),readAction=()=>({type:'info',config:configFrom(form)});correctionPreview(form,readAction,'#form-error');form.onsubmit=e=>{e.preventDefault();const action=readAction();try{D.apply(match,action);if(commit(action))dialog.close();}catch(err){$('#form-error').textContent=err.message;}};}
+  function exportData(format,source=match){const doc=DebateRecords.documentFor(source);const content=format==='json'?JSON.stringify(doc,null,2):DebateRecords.toCSV(doc);const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(source.config.name||'HP辩论').replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toISOString().slice(0,10)+'.'+format;a.click();if($('#download-feedback'))$('#download-feedback').textContent='已发起下载，请在浏览器下载列表中确认文件已保存。';setTimeout(()=>URL.revokeObjectURL(url),1000);closeMenu();}
   function newMatch(){openDialog('开始新比赛','<p>新比赛会替换当前浏览器中的比赛记录。请先导出需要保留的记录。</p><div class="controls"><button id="backup">导出 JSON</button><button class="primary" id="confirm-new">确认新比赛</button></div>');$('#backup').onclick=()=>exportData('json');$('#confirm-new').onclick=()=>{dialog.close();setup();};}
   function exportDialog(){openDialog('导出比赛记录',`<p class="backup-status">${backupMessage()}</p><p class="subtle">CSV 便于表格查看，JSON 便于完整备份；两种格式均可导入继续比赛。</p><div class="controls"><button data-export="csv">下载 CSV</button><button data-export="json">下载 JSON</button></div><p id="download-feedback" role="status"></p>`);dialog.querySelector('.backup-status').textContent=backupMessage();dialog.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportData(b.dataset.export));}
   function restart(){const s=D.active(match);closeMenu();if(!s||!['running','paused'].includes(s.status)||D.derive(match).winner)return;commit({type:'restart'});notice(`${labels[s.side]}已恢复 ${time(s.limit*1000)}，请手动点击「开始」。`);}
@@ -266,8 +450,8 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
   ];}
   $('#more').onclick=()=>{if(anim)return;menu.hidden=!menu.hidden;$('#more').setAttribute('aria-expanded',String(!menu.hidden));const items=menuItems();menu.innerHTML=items.map(item=>`${item.separator?'<hr>':''}<button data-item="${item.id}" ${item.disabled?'disabled':''}>${item.label}${item.hint?`<small>${item.hint}</small>`:''}</button>`).join('')+`<a href="${githubURL}" target="_blank" rel="noopener noreferrer">GitHub 源代码 ↗</a>`;menu.querySelector('a').onclick=closeMenu;menu.querySelectorAll('button').forEach(b=>b.onclick=()=>items.find(item=>item.id===b.dataset.item).run());};
   document.addEventListener('click',e=>{if(!e.target.closest('header'))closeMenu();});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();return;}if(!match||anim||dialog.open||!menu.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;const s=D.active(match);if(!s||D.derive(match).winner)return;if(e.code==='Space'&&['ready','paused','running'].includes(s.status)){e.preventDefault();commit({type:s.status==='running'?'pause':'start'});}if(e.key==='Enter'&&['running','paused'].includes(s.status)){e.preventDefault();commit({type:'finish'});}});
-  setInterval(()=>{if(!match||anim||D.derive(match).winner)return;const s=D.active(match);if(s?.status==='running'){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);if(value<=0)commit({type:'tick'});}},100);
-  if(saved)resume();else if(storageFailed){app.innerHTML='<section class="resume"><h1>无法恢复本地记录</h1><p class="subtle">为避免覆盖原始记录，请先备份浏览器中 hp-debate-v1 的数据，再清除该项并刷新。</p></section>';}else setup();
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();return;}if(screen!=='match'||!match||anim||dialog.open||!menu.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;const s=D.active(match);if(!s||D.derive(match).winner)return;if(e.code==='Space'&&['ready','paused','running'].includes(s.status)){e.preventDefault();commit({type:s.status==='running'?'pause':'start'});}if(e.key==='Enter'&&['running','paused'].includes(s.status)){e.preventDefault();commit({type:'finish'});}});
+  setInterval(()=>{if(screen!=='match'||!match||anim)return;const s=D.active(match);if(s?.status==='running'&&!D.derive(match).winner){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);if(value<=0)commit({type:'tick'});}},100);
+  if(recoveryError)recoveryScreen();else if(saved)resume();else setup();
 })();
 </script></body></html>

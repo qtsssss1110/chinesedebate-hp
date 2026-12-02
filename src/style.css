@@ -26,3 +26,10 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
 @media(max-height:850px) and (min-width:650px){.round-heading{margin-bottom:12px}}
 
 .finish-summary{margin:0 auto 24px;padding:12px 16px;border:1px solid #d9e6ef;border-radius:10px;max-width:580px}.finish-summary .match-winner{margin:0 0 12px}
+
+/* Numeric scores must remain readable at every supported HP value. */
+.scoreboard,.timers{grid-template-columns:repeat(2,minmax(0,1fr))}.scoreboard>div,.speech{min-width:0}
+.hp{color:#1d1d1f}.done{color:#696970}.hint,.subtle,.side,.dialog-status,.help-links,.record.excluded,#menu button small{color:#66666d}
+.save-warning{border:1px solid #a84817;border-radius:8px;padding:12px;color:#7b310e;background:#fff3e9;font-size:14px;line-height:1.6}
+.save-warning button{background:transparent;color:inherit;text-decoration:underline;padding:2px 4px}
+@media(max-width:650px){.hp.hp-long{font-size:clamp(22px,8vw,38px);letter-spacing:-1px}.hp small{font-size:12px;margin-left:5px}.clock{font-size:clamp(22px,7.5vw,38px)}}

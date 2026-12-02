@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const tabs=await(await fetch('http://127.0.0.1:9223/json/list')).json();
+ const tabs=await(await fetch(`http://127.0.0.1:${process.env.CDP_PORT||9223}/json/list`)).json();
  const ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);
  let id=0;const pending=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){pending.get(m.id)(m.result);pending.delete(m.id);}};
  const send=(method,params={})=>new Promise(resolve=>{const n=++id;pending.set(n,resolve);ws.send(JSON.stringify({id:n,method,params}));});
@@ -20,7 +20,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  assert.notEqual(await run("document.querySelector('#clock-pro').textContent"),'06:00');
  await run("document.querySelector('[data-action=pause]').click()");
  await run("document.querySelector('#more').click()");
- assert.equal(await run("document.querySelectorAll('#menu button').length"),7);
+ assert.equal(await run("document.querySelectorAll('#menu button').length"),8);
  assert.equal(await run("document.querySelector('[data-item=restart]').disabled"),false);
  await run("document.querySelector('[data-item=restart]').click()");
  assert.equal(await run("document.querySelector('[data-action=start]').textContent"),'开始');
@@ -35,6 +35,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  await run("document.querySelector('[data-close]').click();document.querySelector('#more').click();document.querySelector('[data-item=records]').click()");
  assert.ok(await run("!!document.querySelector('[data-edit]')"));
  console.log('PASS: 离线版申论选择后蓝色开始按钮可见、HP绿色正常、点击后倒计时运行。');
- console.log('PASS: 七项菜单、当前回合及历史纠错入口、重新计时后等待手动开始、撤回重计及无可用发言时禁用。');
+ console.log('PASS: 八项菜单、当前回合及历史纠错入口、重新计时后等待手动开始、撤回重计及无可用发言时禁用。');
  ws.close();
 })().catch(e=>{console.error(e);process.exit(1);});
