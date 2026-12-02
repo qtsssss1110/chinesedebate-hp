@@ -34,20 +34,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await run("document.querySelector('.correction-preview').scrollIntoView({block:'center'})");await screenshot('product-correction');await click('[data-close]');assert.equal(await run("localStorage.getItem('hp-debate-v1')"),original);
  await click('#more');await click('[data-item=info]');await run("document.querySelector('[name=hp]').value=100;document.querySelector('[name=hp]').dispatchEvent(new Event('input',{bubbles:true}))");
  assert.match(await run("document.querySelector('.correction-preview').textContent"),/正方获胜/);
- await run("document.querySelector('#info-form').requestSubmit()");assert.match(await status(),/比赛已结束/);assert.ok(await run("!!document.querySelector('[data-download]')"));
- assert.match(await run("document.querySelector('.backup-status').textContent"),/本地保存不等于文件备份/);
- assert.equal(await run("document.querySelector('[data-download]').getBoundingClientRect().bottom<innerHeight"),true);await screenshot('product-finished');
+ await run("document.querySelector('#info-form').requestSubmit()");assert.match(await status(),/已结束/);assert.ok(await run("!!document.querySelector('.finish-summary [data-export]')"));
+ assert.match(await run("document.querySelector('.backup-status').textContent"),/刷新或关闭后清除/);
+ assert.equal(await run("document.querySelector('.finish-summary [data-export]').getBoundingClientRect().bottom<innerHeight"),true);await screenshot('product-finished');
  await run("window.productDownloads=[];const originalURL=URL.createObjectURL;URL.createObjectURL=b=>{productDownloads.push(b);return originalURL(b)}");
- await click('[data-download]');await click('[data-export=json]');await click('[data-export=csv]');
- assert.match(await run("document.querySelector('#download-feedback').textContent"),/已发起下载.*确认/);
+ await click('.finish-summary [data-export=json]');await click('[data-export=csv]');
+ assert.match(await run("document.querySelector('[data-download-feedback]').textContent"),/已发起下载/);
  assert.equal(await run("(async()=>Debate.derive(DebateRecords.parse(await productDownloads[0].text(),'record.json')).winner)()"),'pro');
- assert.equal(await run("(async()=>Debate.derive(DebateRecords.parse(await productDownloads[1].text(),'record.csv')).winner)()"),'pro');await click('[data-close]');
+ assert.equal(await run("(async()=>Debate.derive(DebateRecords.parse(await productDownloads[1].text(),'record.csv')).winner)()"),'pro');
  // Correcting the winning round reopens the match and removes the final download CTA.
  await click('#more');await click('[data-item=current]');await run("document.querySelector('[name=pro-min]').value=0;document.querySelector('[name=pro-sec]').value=0;document.querySelector('[name=pro-sec]').dispatchEvent(new Event('input',{bubbles:true}))");
  assert.match(await run("document.querySelector('.correction-preview').textContent"),/比赛将继续/);
- await run("document.querySelector('#edit-form').requestSubmit()");assert.match(await status(),/等待下一回合/);assert.equal(await run("!!document.querySelector('[data-download]')"),false);
- await send('Page.reload');await wait(350);await click('#resume');await click('#more');assert.match(await run("document.querySelector('[data-item=undo]').textContent"),/修改第 1 回合/);await click('[data-item=undo]');assert.match(await status(),/比赛已结束/);
+ await run("document.querySelector('#edit-form').requestSubmit()");assert.match(await status(),/等待下一回合/);assert.equal(await run("!!document.querySelector('.finish-summary [data-export]')"),false);
+ await send('Page.reload');await wait(350);await click('#resume');await click('#more');assert.match(await run("document.querySelector('[data-item=undo]').textContent"),/修改第 1 回合/);await click('[data-item=undo]');assert.match(await status(),/已结束/);
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});assert.equal(await run('document.documentElement.scrollWidth<=innerWidth'),true);await screenshot('product-finished-mobile');
+ // Return to an unfinished match before checking legacy undo metadata.
+ await click('#more');await click('[data-item=undo]');
  // Legacy snapshot arrays need no migration and retain working undo.
  await run("const savedProduct=JSON.parse(localStorage.getItem('hp-debate-v1'));delete savedProduct.historyLabels;localStorage.setItem('hp-debate-v1',JSON.stringify(savedProduct));location.reload()");await wait(350);await click('#resume');await click('#more');assert.match(await run("document.querySelector('[data-item=undo]').textContent"),/上一步操作/);await click('[data-item=undo]');
  // Preview explains excluded history without writing; storage failure never claims success.
@@ -55,6 +57,6 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await click('#more');await click('[data-item=info]');const beforePreview=await run("localStorage.getItem('hp-debate-v1')");
  await run("document.querySelector('[name=hp]').value=150;document.querySelector('[name=hp]').dispatchEvent(new Event('input',{bubbles:true}))");assert.match(await run("document.querySelector('.correction-preview').textContent"),/不计入结果的回合：0 → 1/);assert.equal(await run("localStorage.getItem('hp-debate-v1')"),beforePreview);
  await run("document.querySelector('[name=hp]').value='';document.querySelector('[name=hp]').dispatchEvent(new Event('input',{bubbles:true}))");assert.match(await run("document.querySelector('.correction-preview').textContent"),/修改尚不能保存/);
- await run("document.querySelector('[name=hp]').value=150;Storage.prototype.setItem=()=>{throw new DOMException('test','QuotaExceededError')};document.querySelector('#info-form').requestSubmit()");assert.match(await run("document.querySelector('.backup-status').textContent"),/尚未成功保存/);await click('[data-download]');assert.match(await run("document.querySelector('#dialog .backup-status').textContent"),/尚未成功保存/);
+ await run("document.querySelector('[name=hp]').value=150;Storage.prototype.setItem=()=>{throw new DOMException('test','QuotaExceededError')};document.querySelector('#info-form').requestSubmit()");assert.ok(await run("!!document.querySelector('.save-warning')"));await click('[data-backup]');assert.match(await run("document.querySelector('#dialog .backup-status').textContent"),/尚未成功保存/);
  assert.deepEqual(errors,[]);console.log('PASS: 状态、撤回说明及旧记录兼容、只读纠错预览、结束后导出与恢复比赛、桌面及手机布局');ws.close();
 })().catch(e=>{console.error(e);process.exit(1);});

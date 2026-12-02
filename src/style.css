@@ -22,7 +22,7 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
 .round .round-heading h2{margin:0}.match-status{margin:0;padding:4px 10px;border-radius:6px;background:#edf5ff;color:#18568f;font-size:14px;line-height:1.5}
 .correction-preview{margin:16px 0;padding:12px 14px;border:1px solid #c6dced;border-radius:8px;background:#edf5ff;color:#244c6b;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
 .backup-status{font-size:14px;line-height:1.7;color:#55555c;max-width:540px;margin:12px auto;overflow-wrap:anywhere}
-#download-feedback{font-size:14px;line-height:1.7;color:#244c6b}
+.download-feedback{font-size:14px;line-height:1.7;color:#244c6b}
 @media(max-height:850px) and (min-width:650px){.round-heading{margin-bottom:12px}}
 
 .finish-summary{margin:0 auto 24px;padding:12px 16px;border:1px solid #d9e6ef;border-radius:10px;max-width:580px}.finish-summary .match-winner{margin:0 0 12px}
@@ -36,3 +36,16 @@ dialog{padding:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column
 
 .judge-actions{display:flex;justify-content:flex-end;margin-top:8px}
 .judge-control,.judge-input .judge-control{width:44px;height:44px;flex:none;padding:0}
+
+/* Recovery and archive actions use hierarchy rather than explanatory paragraphs. */
+.resume.resume-card{max-width:620px;margin:56px auto;padding:28px;border:1px solid #e1e1e6;border-radius:14px;background:#fff}
+.resume-card h1{font-size:26px;margin:18px 0 10px;overflow-wrap:anywhere}
+.resume-topic{font-size:16px;line-height:1.6;color:#55555c;overflow-wrap:anywhere}
+.state-badge{display:inline-block;padding:5px 10px;border-radius:6px;background:#fff3d9;color:#725113;font-size:14px}
+.resume-players{display:flex;justify-content:center;gap:16px;margin:22px 0;overflow-wrap:anywhere}
+.resume-players>span{min-width:0}.resume-players small{display:block;color:#66666d;font-size:12px;margin-bottom:5px}
+.resume-actions,.finish-actions,.download-options{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+.resume-actions{margin-top:24px}.resume-card .import-entry{font-size:14px;margin:18px 0 0}
+.new-match-actions{flex-wrap:wrap}.download-options{margin:16px 0}
+.download-feedback:empty{display:none}.download-feedback{margin:10px 0 0}
+@media(max-width:650px){.resume.resume-card{margin:24px auto;padding:22px 16px}.resume-actions{display:grid;grid-template-columns:1fr 1fr}.resume-actions .primary{grid-column:1/-1}.finish-actions button{padding:11px 14px}}

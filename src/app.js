@@ -19,7 +19,7 @@
     if(previous.vote)target=app.querySelector(`[data-vote="${previous.vote}"][data-index="${previous.index}"]`);
     else if(previous.action)target=app.querySelector(`[data-action="${previous.action}"]`);
     else if(previous.mode)target=app.querySelector(`[data-mode="${previous.mode}"]`);
-    if(!target||target.disabled)target=app.querySelector('[data-download], [data-action], [data-mode], [data-vote]:not(:disabled), [data-settle]:not(:disabled)');
+    if(!target||target.disabled)target=app.querySelector('[data-export], [data-action], [data-mode], [data-vote]:not(:disabled), [data-settle]:not(:disabled)');
     if(target)target.focus({preventScroll:true});
   }
   function recoveryScreen(){
@@ -35,10 +35,31 @@
   function importFile(){const input=document.createElement('input');input.type='file';input.accept='.csv,.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>10*1024*1024)throw Error('文件超过 10 MB，请选择比赛记录文件。');const incoming=DebateRecords.parse(await file.text(),file.name);if(dialog.open)dialog.close();openDialog('继续导入的比赛',`<p><strong>${esc(incoming.config.name)}</strong></p><p>${esc(incoming.config.topic)}</p><p class="subtle">${esc(incoming.config.pro)} / ${esc(incoming.config.con)} · ${incoming.rounds.length} 个回合<br>计时将停在导出时刻，需手动开始。${match||saved?'<br>确认后替换浏览器中的比赛；可先导出原比赛。':''}</p><div class="controls">${match||saved?'<button id="backup-before-import">导出原比赛</button>':''}<button class="primary" id="confirm-import">确认导入</button></div>`);if($('#backup-before-import'))$('#backup-before-import').onclick=()=>{exportData('json',match||D.snapshot(saved.match,Date.now()));};$('#confirm-import').onclick=()=>{match=incoming;history=[];historyLabels=[];saved=null;persist();dialog.close();render();notice('已导入比赛，计时保持停止。');};}catch(e){notice(e.message);}};input.click();}
   const time=ms=>{const sec=Math.floor(Math.max(0,ms)/1000);return `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};
   function notice(text){$('#notice').textContent=text;$('#notice').style.display='block';clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').style.display='none',6000);}
-  try {
-    rawSaved=localStorage.getItem(KEY);
-    if(rawSaved)saved=DebateStorage.decode(rawSaved);
-  }catch(error){recoveryError=error;}
+  function initialize(){
+    match=null;history=[];historyLabels=[];saved=null;anim=null;
+    rawSaved=null;recoveryError=null;storageFailed=false;locallySaved=false;
+    if(dialog.open)dialog.close();
+    closeMenu();clearTimeout(noticeTimer);$('#notice').style.display='none';
+    try{
+      rawSaved=localStorage.getItem(KEY);
+      if(rawSaved)saved=DebateStorage.decode(rawSaved);
+    }catch(error){recoveryError=error;}
+    if(recoveryError){recoveryScreen();return;}
+    if(saved&&D.derive(saved.match).winner){
+      let result;
+      try{result=DebateStorage.clearFinished(localStorage,rawSaved);}catch(error){result={ok:false,error};}
+      if(!result.ok){cleanupScreen(result.changed);return;}
+      saved=null;rawSaved=null;
+    }
+    locallySaved=!!saved;
+    if(saved)resume();else setup();
+  }
+  function cleanupScreen(changed=false){
+    screen='cleanup';setTitle();$('#more').hidden=true;
+    app.innerHTML=`<section class="resume resume-card"><p class="error" role="alert">${changed?'记录已更新':'清除失败'}</p><div class="controls"><button class="primary" id="retry-clear">重试</button><button id="cleanup-download">下载记录</button></div></section>`;
+    $('#retry-clear').onclick=initialize;
+    $('#cleanup-download').onclick=()=>exportDialog(()=>saved.match);
+  }
   function persist(){
     if(!match)return false;
     let result;
@@ -46,6 +67,7 @@
     catch(error){result={ok:false,error,history,historyLabels};}
     history=result.history;historyLabels=result.historyLabels;
     locallySaved=result.ok;
+    if(result.ok)rawSaved=result.raw;
     if(!result.ok && !storageFailed)notice('本地保存失败，请立即导出比赛记录。');
     storageFailed=!result.ok;
     return result.ok;
@@ -79,12 +101,12 @@
   }
   function matchStatus(derived,r,s){
     if(anim)return '正在结算';
-    if(derived.winner)return '比赛已结束';
+    if(derived.winner)return '已结束';
     if(r.settled)return '本回合已结算 · 等待下一回合';
     if(s)return `${labels[s.side]}发言 · ${{choosing:'等待选择方式',ready:'等待开始',running:'计时中',paused:'计时已暂停'}[s.status]}`;
     return r.votes.every(Boolean)?'投票已齐 · 等待确认':'等待评委投票';
   }
-  function backupMessage(){return locallySaved?'进度已保存在本浏览器；本地保存不等于文件备份。请下载记录并确认文件已保存。':'当前进度尚未成功保存到本浏览器，请下载记录备份。';}
+  function backupMessage(){return locallySaved?'已保存在本浏览器':'尚未成功保存，请下载备份';}
   function correctionPreview(form,readAction,errorSelector){
     const box=document.createElement('div');box.className='correction-preview';box.setAttribute('role','status');
     form.querySelector('button[type="submit"],button.primary').before(box);
@@ -128,12 +150,24 @@
   function judgeInput(name,i,editing){return `<div class="judge-input"><input class="judge-name" required maxlength="60" aria-label="评委 ${i+1}" placeholder="评委 ${i+1}" value="${esc(name)}">${editing?'':'<button type="button" class="remove-judge judge-control" aria-label="删除这名评委" title="删除这名评委">−</button>'}</div>`;}
   function configFrom(form){const f=new FormData(form);return {name:f.get('name').trim(),topic:f.get('topic').trim(),pro:f.get('pro').trim(),con:f.get('con').trim(),judges:[...form.querySelectorAll('.judge-name')].map(e=>e.value.trim()),hp:Number(f.get('hp')),statement:Math.round(Number(f.get('statement'))*60),question:Math.round(Number(f.get('question'))*60)};}
   function setup(){screen='setup';setTitle();closeMenu();$('#more').hidden=true;app.innerHTML=`<section class="setup"><h1>设置比赛</h1><button class="quiet import-entry" type="button">导入 CSV / JSON 继续比赛</button><form id="setup-form">${fields({topic:'',pro:'',con:'',judges:['','',''],hp:600,statement:360,question:300})}<button class="primary wide" type="submit">开始比赛</button></form>${helpLinks()}</section>`;$('[data-rules]').onclick=rules;$('.import-entry').onclick=importFile;$('#add-judge').onclick=()=>$('#judge-inputs').insertAdjacentHTML('beforeend',judgeInput('',$('.judge-name')?document.querySelectorAll('.judge-name').length:0,false));$('#judge-inputs').onclick=e=>{if(e.target.closest('.remove-judge'))e.target.closest('.judge-input').remove();};$('#setup-form').onsubmit=e=>{e.preventDefault();try{const c=configFrom(e.target);D.validate(c);match=D.create(c);history=[];historyLabels=[];saved=null;persist();render();}catch(err){$('#form-error').textContent=err.message;}};}
-  function resume(){screen='resume';setTitle();app.innerHTML=`<section class="resume"><h1>${esc(saved.match.config.topic)}</h1><p class="subtle">${esc(saved.match.config.pro)} · ${esc(saved.match.config.con)}</p><p class="subtle">恢复后计时暂停，离开页面期间的时间仍会扣除。<br>如需调整，可在「更多」中修改剩余时间。</p><div class="controls"><button class="primary" id="resume">继续比赛</button><button id="fresh">新比赛</button><button class="import-entry">导入比赛</button></div></section>`;$('.import-entry').onclick=importFile;$('#resume').onclick=()=>{match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');persist();render();};$('#fresh').onclick=()=>{match=D.snapshot(saved.match,Date.now());history=saved.history;historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');newMatch();};}
+  function resume(){
+    screen='resume';setTitle();const previous=saved.match;
+    app.innerHTML=`<section class="resume resume-card"><span class="state-badge">第 ${D.current(previous).number} 回合 · 未结束</span><h1>${esc(previous.config.name||D.DEFAULT_NAME)}</h1><p class="resume-topic">${esc(previous.config.topic)}</p><div class="resume-players"><span><small>正方</small>${esc(previous.config.pro)}</span><span aria-hidden="true">／</span><span><small>反方</small>${esc(previous.config.con)}</span></div><div class="resume-actions"><button class="primary" id="resume">继续比赛</button><button id="resume-download">下载记录</button><button id="fresh">新比赛</button></div><button class="quiet import-entry">导入比赛</button></section>`;
+    $('.import-entry').onclick=importFile;
+    $('#resume-download').onclick=()=>exportDialog(()=>saved.match);
+    $('#resume').onclick=()=>{
+      match=D.snapshot(saved.match,Date.now());history=saved.history;
+      historyLabels=history.map((_,i)=>saved.historyLabels?.[i]||'上一步操作');
+      persist();render();
+    };
+    $('#fresh').onclick=newMatch;
+  }
   function speechHTML(s,r){if(s.status==='waiting')return '';if(s.status==='choosing')return `<div class="choices"><button data-mode="statement">申论 · ${match.config.statement/60}分钟</button><button data-mode="question">质询 · ${match.config.question/60}分钟</button></div>`;return `<div class="mode">${modes[s.mode]}</div><div class="clock ${s.status==='done'?'done':''}" id="clock-${s.side}">${time(D.remaining(s,Date.now()))}</div><div class="hint">${s.status==='done'?'剩余时间':s.side===r.first?'先手':'后手 · 结束后投票'}</div>${s.status==='ready'?'<button class="quiet" data-rechoose>重新选择</button>':''}`;}
   function render(){if(!match)return;screen='match';const focus=rememberFocus();setTitle(match.config.name||D.DEFAULT_NAME);$('#more').hidden=false;const derived=D.derive(match),r=D.current(match),s=D.active(match),v=D.tally(r),voting=Object.values(r.speeches).every(s=>s.status==='done');const hp=anim?anim.before:derived.hp;
-    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<button class="primary" data-download>下载比赛记录</button><p class="backup-status">${backupMessage()}</p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting?`<section class="voting"><h3>评委投票</h3>${match.config.judges.map((name,i)=>`<div class="vote-row"><span>${esc(name)}</span>${['pro','con'].map(side=>`<button data-vote="${side}" data-index="${i}" aria-label="${esc(name)}投${labels[side]}" aria-pressed="${r.votes[i]===side}" class="${r.votes[i]===side?'selected':''}" ${r.settled||derived.winner?'disabled':''}>${labels[side]}</button>`).join('')}</div>`).join('')}${v?`<p class="result">${v.pro} : ${v.con} · <strong>${labels[v.winner]}${r.settled?'获胜':'领先'}</strong> · ${r.settled?'造成':'预计'} ${v.damage} HP 伤害${anim?`<br>${v.damage}秒 = ${v.damage} HP`:''}</p>`:''}</section>`:''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div></section>`;
-    if(app.querySelector('[data-backup]'))app.querySelector('[data-backup]').onclick=exportDialog;
-    if(app.querySelector('[data-download]'))app.querySelector('[data-download]').onclick=exportDialog;
+    app.innerHTML=`${storageFailed?'<p class="save-warning" role="alert">本地保存失败，当前进度仅在此页面中。请立即<button type="button" data-backup>下载备份</button>。</p>':''}<h1 class="topic">${esc(match.config.topic)}</h1><section class="scoreboard" aria-label="双方生命值">${['pro','con'].map(side=>`<div><div class="player"><span class="side">${labels[side]}</span>${esc(match.config[side])}</div><div class="hp ${String(match.config.hp).length>3?'hp-long':''}"><span id="hp-${side}">${hp[side]}</span><small>HP</small></div><div class="bar"><div class="fill" id="bar-${side}" style="width:${hp[side]/match.config.hp*100}%;background:${healthColor(hp[side]/match.config.hp)}"></div></div></div>`).join('')}</section><section class="round"><div class="round-heading"><h2>第 ${r.number} 回合</h2><p class="match-status" role="status">${matchStatus(derived,r,s)}</p></div>${derived.winner&&!anim?`<section class="finish-summary"><h3 class="match-winner">${labels[derived.winner]} · ${esc(match.config[derived.winner])} 获胜</h3>${derived.endRound<r.number?`<p class="subtle">比赛于第 ${derived.endRound} 回合结束；后续记录保留，但不计入结果。</p>`:''}<div class="finish-actions"><button class="primary" data-export="csv">下载 CSV</button><button class="primary" data-export="json">下载 JSON</button><button data-new-match>新比赛</button></div><p class="backup-status">刷新或关闭后清除，请先下载。</p><p class="download-feedback" data-download-feedback role="status"></p></section>`:''}<div class="timers">${['pro','con'].map(side=>`<div class="speech" data-side="${side}">${derived.winner&&!r.speeches[side].mode?'':speechHTML(r.speeches[side],r)}</div>`).join('')}</div>${voting?`<section class="voting"><h3>评委投票</h3>${match.config.judges.map((name,i)=>`<div class="vote-row"><span>${esc(name)}</span>${['pro','con'].map(side=>`<button data-vote="${side}" data-index="${i}" aria-label="${esc(name)}投${labels[side]}" aria-pressed="${r.votes[i]===side}" class="${r.votes[i]===side?'selected':''}" ${r.settled||derived.winner?'disabled':''}>${labels[side]}</button>`).join('')}</div>`).join('')}${v?`<p class="result">${v.pro} : ${v.con} · <strong>${labels[v.winner]}${r.settled?'获胜':'领先'}</strong> · ${r.settled?'造成':'预计'} ${v.damage} HP 伤害${anim?`<br>${v.damage}秒 = ${v.damage} HP`:''}</p>`:''}</section>`:''}<div class="controls">${anim?'<span class="subtle">正在结算</span>':derived.winner?'':s?.status==='ready'?'<button class="primary" data-action="start">开始</button>':s&&['running','paused'].includes(s.status)?`<button class="primary" data-action="${s.status==='running'?'pause':'start'}">${s.status==='running'?'暂停':'继续'}</button><button data-action="finish">结束发言</button>`:voting&&!r.settled?`<button class="primary" data-settle ${v?'':'disabled'}>确认投票</button>`:r.settled?'<button class="primary" data-action="next">下一回合</button>':''}</div></section>`;
+    if(app.querySelector('[data-backup]'))app.querySelector('[data-backup]').onclick=()=>exportDialog();
+    app.querySelectorAll('[data-export]').forEach(button=>button.onclick=()=>exportData(button.dataset.export));
+    if(app.querySelector('[data-new-match]'))app.querySelector('[data-new-match]').onclick=newMatch;
     app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>commit({type:'choose',mode:b.dataset.mode}));app.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>commit({type:b.dataset.action}));app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>commit({type:'vote',side:b.dataset.vote,index:Number(b.dataset.index)}));const re=app.querySelector('[data-rechoose]');if(re)re.onclick=()=>{openDialog('选择发言方式',`<div class="choices">${['statement','question'].map(mode=>`<button data-change="${mode}">${modes[mode]} · ${match.config[mode]/60}分钟</button>`).join('')}</div>`);dialog.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>{commit({type:'choose',mode:b.dataset.change});dialog.close();});};if(app.querySelector('[data-settle]'))app.querySelector('[data-settle]').onclick=settle;
     restoreFocus(focus);
   }
@@ -147,9 +181,23 @@
     }const action={type:'edit',index,speeches};if(f.has('vote-0'))action.votes=r.votes.map((_,i)=>f.get(`vote-${i}`)||null);return action;};correctionPreview(form,readAction,'#edit-error');form.onsubmit=e=>{e.preventDefault();const action=readAction();try{D.apply(match,action);if(commit(action))dialog.close();}catch(err){$('#edit-error').textContent=err.message;}};}
   function records(){const d=D.derive(match);openDialog('比赛记录',d.records.map((r,i)=>`<article class="record ${r.counted?'':'excluded'}"><h3>第 ${r.number} 回合${r.counted?'':' · 不计入结果'}</h3><p>${labels[r.first]}先手</p>${['pro','con'].map(side=>{const s=r.speeches[side],rem=D.remaining(s,Date.now());return `<p>${labels[side]}：${s.mode?`${modes[s.mode]} · 上限 ${time(s.limit*1000)} · 用时 ${time(s.limit*1000-rem)} · 剩余 ${time(rem)}`:'尚未选择'}</p>`;}).join('')}<p>${match.config.judges.map((name,j)=>`${esc(name)}：${labels[r.votes[j]]||'未投票'}`).join('　')}</p><p>${r.settled&&r.result?`${r.result.pro} : ${r.result.con} · ${labels[r.result.winner]}获胜 · 伤害 ${r.result.damage} HP · 结算后 ${r.hp.pro} / ${r.hp.con} HP`:'尚未结算'}</p><button class="quiet" data-edit="${i}">修改本回合</button></article>`).join(''));dialog.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{dialog.close();editRound(Number(b.dataset.edit));});}
   function editInfo(){openDialog('修改比赛信息',`<form id="info-form">${fields(match.config,true)}<button class="primary wide">保存修改</button></form>`);const form=$('#info-form'),readAction=()=>({type:'info',config:configFrom(form)});correctionPreview(form,readAction,'#form-error');form.onsubmit=e=>{e.preventDefault();const action=readAction();try{D.apply(match,action);if(commit(action))dialog.close();}catch(err){$('#form-error').textContent=err.message;}};}
-  function exportData(format,source=match){const doc=DebateRecords.documentFor(source);const content=format==='json'?JSON.stringify(doc,null,2):DebateRecords.toCSV(doc);const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(source.config.name||'HP辩论').replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toISOString().slice(0,10)+'.'+format;a.click();if($('#download-feedback'))$('#download-feedback').textContent='已发起下载，请在浏览器下载列表中确认文件已保存。';setTimeout(()=>URL.revokeObjectURL(url),1000);closeMenu();}
-  function newMatch(){openDialog('开始新比赛','<p>新比赛会替换当前浏览器中的比赛记录。请先导出需要保留的记录。</p><div class="controls"><button id="backup">导出 JSON</button><button class="primary" id="confirm-new">确认新比赛</button></div>');$('#backup').onclick=()=>exportData('json');$('#confirm-new').onclick=()=>{dialog.close();setup();};}
-  function exportDialog(){openDialog('导出比赛记录',`<p class="backup-status">${backupMessage()}</p><p class="subtle">CSV 便于表格查看，JSON 便于完整备份；两种格式均可导入继续比赛。</p><div class="controls"><button data-export="csv">下载 CSV</button><button data-export="json">下载 JSON</button></div><p id="download-feedback" role="status"></p>`);dialog.querySelector('.backup-status').textContent=backupMessage();dialog.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportData(b.dataset.export));}
+  function exportData(format,source=match){const doc=DebateRecords.documentFor(source);const content=format==='json'?JSON.stringify(doc,null,2):DebateRecords.toCSV(doc);const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=(source.config.name||'HP辩论').replace(/[\\/:*?"<>|]/g,'_')+'-'+new Date().toISOString().slice(0,10)+'.'+format;a.click();const feedback=(dialog.open?dialog:app).querySelector('[data-download-feedback]');if(feedback)feedback.textContent='已发起下载';setTimeout(()=>URL.revokeObjectURL(url),1000);closeMenu();}
+  function downloadButtons(){return '<div class="download-options"><button data-export="csv">下载 CSV</button><button data-export="json">下载 JSON</button></div>';}
+  function bindDownloads(container,getSource){
+    container.querySelectorAll('[data-export]').forEach(button=>button.onclick=()=>exportData(button.dataset.export,getSource()));
+  }
+  function newMatch(){
+    openDialog('新比赛',`<p>新比赛开始后将替换当前记录。</p><div class="controls new-match-actions"><button id="backup">下载记录</button><button id="cancel-new">取消</button><button class="primary" id="confirm-new">继续</button></div><div id="new-downloads" hidden>${downloadButtons()}</div><p class="download-feedback" data-download-feedback role="status"></p>`);
+    $('#backup').onclick=()=>{$('#new-downloads').hidden=false;$('#new-downloads button').focus();};
+    bindDownloads(dialog,()=>match||saved?.match);
+    $('#cancel-new').onclick=()=>dialog.close();
+    $('#confirm-new').onclick=()=>{dialog.close();setup();};
+  }
+  function exportDialog(getSource=()=>match||saved?.match){
+    openDialog('下载记录',`${downloadButtons()}<p class="download-feedback" data-download-feedback role="status"></p>`);
+    if(storageFailed)dialog.querySelector('.dialog-body').insertAdjacentHTML('afterbegin',`<p class="backup-status">${backupMessage()}</p>`);
+    bindDownloads(dialog,getSource);
+  }
   function restart(){const s=D.active(match);closeMenu();if(!s||!['running','paused'].includes(s.status)||D.derive(match).winner)return;commit({type:'restart'});notice(`${labels[s.side]}已恢复 ${time(s.limit*1000)}，请手动点击「开始」。`);}
   function menuItems(){const s=D.active(match), ended=D.derive(match).winner;return [
     {id:'undo',label:history.length?'撤回：'+esc(historyLabels.at(-1)||'上一步操作'):'撤回上一步',run:undo,disabled:!history.length},
@@ -157,7 +205,7 @@
     {id:'restart',label:'重新计时',hint:s&&['running','paused'].includes(s.status)&&!ended?`${labels[s.side]} · 恢复 ${time(s.limit*1000)}，等待开始`:'开始发言后可用',run:restart,disabled:!!ended||!s||!['running','paused'].includes(s.status)},
     {id:'records',label:'比赛记录与纠错',hint:'查看各回合，修改历史发言或投票',run:records},
     {id:'info',label:'修改比赛信息',run:editInfo},
-    {id:'export',label:'导出比赛记录',run:exportDialog},
+    {id:'export',label:'导出比赛记录',run:()=>exportDialog()},
     {id:'new',label:'新比赛 / 导入比赛',run:()=>{openDialog('新比赛或导入','<div class="controls"><button id="new-choice">开始新比赛</button><button id="import-choice">导入 CSV / JSON</button></div>');$('#new-choice').onclick=()=>{dialog.close();newMatch();};$('#import-choice').onclick=()=>{dialog.close();importFile();};}}
     ,{id:'rules',label:'赛制说明',run:rules,separator:true}
   ];}
@@ -165,5 +213,16 @@
   document.addEventListener('click',e=>{if(!e.target.closest('header'))closeMenu();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMenu();return;}if(screen!=='match'||!match||anim||dialog.open||!menu.hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,select,button,[contenteditable]'))return;const s=D.active(match);if(!s||D.derive(match).winner)return;if(e.code==='Space'&&['ready','paused','running'].includes(s.status)){e.preventDefault();commit({type:s.status==='running'?'pause':'start'});}if(e.key==='Enter'&&['running','paused'].includes(s.status)){e.preventDefault();commit({type:'finish'});}});
   setInterval(()=>{if(screen!=='match'||!match||anim)return;const s=D.active(match);if(s?.status==='running'&&!D.derive(match).winner){const value=D.remaining(s,Date.now()),el=$(`#clock-${s.side}`);if(el)el.textContent=time(value);if(value<=0)commit({type:'tick'});}},100);
-  if(recoveryError)recoveryScreen();else if(saved)resume();else setup();
+  // pagehide is best-effort. initialize() also clears completed records after an abrupt close.
+  window.addEventListener('pagehide',()=>{
+    const previous=match||saved?.match;
+    if(previous&&D.derive(previous).winner){
+      try{DebateStorage.clearFinished(localStorage,rawSaved);}catch{/* Retry at next startup. */}
+    }
+  });
+  window.addEventListener('pageshow',event=>{
+    const previous=match||saved?.match;
+    if(event.persisted&&previous&&D.derive(previous).winner)initialize();
+  });
+  initialize();
 })();

@@ -1,6 +1,6 @@
 // Requires a running local server and a disposable Chrome/Edge CDP profile.
 const {spawnSync} = require('node:child_process');
-const suites = ['browser', 'dialog-browser', 'product-browser', 'robustness-browser', 'import-browser', 'offline-controls'];
+const suites = ['browser', 'dialog-browser', 'product-browser', 'lifecycle-browser', 'robustness-browser', 'import-browser', 'offline-controls'];
 for (const suite of suites) {
   const result = spawnSync(process.execPath, [`tests/${suite}.cjs`], {
     stdio: 'inherit', env: process.env, timeout: 60000,

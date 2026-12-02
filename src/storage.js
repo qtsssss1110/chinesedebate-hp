@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
   const R = typeof module !== 'undefined' ? require('./records.js') : root.DebateRecords;
+  const D = typeof module !== 'undefined' ? require('./engine.js') : root.Debate;
   const KEY = 'hp-debate-v1';
   const MAX_UNDO = 50;
   const MAX_SAVED_CHARS = 1000000;
@@ -37,7 +38,7 @@
     for (;;) {
       try {
         storage.setItem(KEY, raw);
-        return {ok: true, history, historyLabels, trimmed: originalLength - history.length};
+        return {ok: true, raw, history, historyLabels, trimmed: originalLength - history.length};
       } catch (error) {
         const quota = error.name === 'QuotaExceededError' || error.code === 22 || error.code === 1014;
         if (!quota || !history.length) return {ok: false, error, history, historyLabels};
@@ -48,7 +49,22 @@
     }
   }
 
-  const api = {KEY, MAX_UNDO, MAX_SAVED_CHARS, decode, save};
+  function clearFinished(storage, expectedRaw) {
+    try {
+      const raw = storage.getItem(KEY);
+      if (raw === null) return {ok: true, removed: false};
+      // A stale tab must not delete a different match saved by another tab.
+      if (raw !== expectedRaw) return {ok: false, changed: true};
+      const data = JSON.parse(raw);
+      if (!D.derive(R.validateMatch(data.match)).winner) return {ok: true, removed: false};
+      storage.removeItem(KEY);
+      return {ok: true, removed: true};
+    } catch (error) {
+      return {ok: false, error};
+    }
+  }
+
+  const api = {KEY, MAX_UNDO, MAX_SAVED_CHARS, decode, save, clearFinished};
   if (typeof module !== 'undefined') module.exports = api;
   else root.DebateStorage = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
